@@ -1,8 +1,20 @@
-/* The API reference in the site's colours. ponytail: system fonts here; the site's web fonts aren't copied into /api. */
 :root {
-  --light-color-background: #e7ebf0; --light-color-background-secondary: #ffffff; --light-color-text: #1d2633;
-  --light-color-text-aside: #556173; --light-color-link: #1d2633; --light-color-accent: #c9d0da;
-  --dark-color-background: #12161c; --dark-color-background-secondary: #1a1f27; --dark-color-text: #e6eaf0;
-  --dark-color-text-aside: #98a3b3; --dark-color-link: #e6eaf0; --dark-color-accent: #2c333e;
+  --light-color-background: #ffffff;
+  --light-color-background-secondary: #f4f6fa;
+  --light-color-text: #151a24;
+  --light-color-text-aside: #505b6c;
+  --light-color-link: #224ed5;
+  --light-color-accent: #dbe0e8;
+  --dark-color-background: #12161c;
+  --dark-color-background-secondary: #1a1f27;
+  --dark-color-text: #e6eaf0;
+  --dark-color-text-aside: #98a3b3;
+  --dark-color-link: #93b3ff;
+  --dark-color-accent: #2c333e;
 }
-a { text-decoration-color: light-dark(#d93a26, #ff6a52); }
+
+body { font-family: system-ui, sans-serif; }
+.tsd-typography { line-height: 1.6; }
+.tsd-typography a { text-underline-offset: 3px; }
+.tsd-typography h1, .tsd-typography h2 { letter-spacing: -.025em; line-height: 1.2; }
+.tsd-typography pre { border-radius: 4px; }

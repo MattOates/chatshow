@@ -11,7 +11,9 @@
 </head>
 <body>
   <nav class="top">
-    <a class="wordmark" href="./">Chatshow</a>
+    <a class="wordmark" href="./"><svg aria-hidden="true" viewBox="0 0 32 30" width="32" height="30"><path fill="currentColor" d="M0 1h24v17H10l-7 6v-6H0zM8 7v5h3V7zm6 0v5h3V7z" fill-rule="evenodd"/><path fill="currentColor" d="M27 9h5v16h-3v5l-7-5H12v-4h15z"/></svg>Chatshow</a>
+    <a href="#standards">Standards</a>
+    <a href="#themes">Themes</a>
     <a href="./api/">API reference</a>
     <a href="https://github.com/MattOates/chatshow">GitHub</a>
   </nav>
@@ -20,28 +22,37 @@
     <section class="hero">
       <div class="pitch">
         <h1>A browser for MCP servers.</h1>
-        <p class="lede">Ship your agentic app as one MCP server, with its agent, tools, UI and skills, and <code>&lt;chat-show&gt;</code> runs it in any page. It implements the MCP standards most hosts skip, and shows people everything the model sees.</p>
+        <p class="lede">Embed MCP tools, apps, skills and agents in your page with <code>&lt;chat-show&gt;</code>. Users can inspect the model’s context and approve tool calls.</p>
         <pre class="install"><code>npm install chatshow</code></pre>
-        <p class="hint">The chat on this page is live, with an MCP server running in the page. Open the agent menu to install the <b>Pirate</b> agent it offers. Type <kbd>/</kbd> for its prompts and <kbd>@</kbd> for its resources, or open <b>Servers</b> and <b>Context</b>. To talk to a model, add an Anthropic key under ⚙. It stays in your browser.</p>
+        <pre class="example"><code>&lt;script type="module"&gt;
+  import <span>'chatshow'</span>;
+&lt;/script&gt;
+
+&lt;chat-show style=<span>"height: 600px"</span>&gt;&lt;/chat-show&gt;</code></pre>
+        <a href="./api/">Read the documentation →</a>
       </div>
 
       <figure class="specimen">
         <chat-show id="chat" storage-key="chatshow-site" placeholder="Ask about the demo server, or type /">
           <div slot="empty" class="empty-note">
-            <p>Nothing sent yet.</p>
-            <p>Try <b>/review</b>, attach <b>@Project README</b>, or ask for the counter app.</p>
+            <svg aria-hidden="true" viewBox="0 0 110 80" width="110" height="80">
+              <path fill="currentColor" d="M42 29h65v39H96v11L80 68H42z"/>
+              <path fill="var(--panel)" d="M53 46h7v7h-7zm17 0h7v7h-7zm17 0h7v7h-7z"/>
+              <path fill="var(--panel)" stroke="currentColor" stroke-width="3" d="M3 3h65v37H31L15 52V40H3z"/>
+              <path fill="currentColor" d="M23 14h5v9h-5zm19 0h5v9h-5z"/>
+              <path fill="none" stroke="currentColor" stroke-width="3" d="M26 28q9 8 18 0"/>
+            </svg>
+            <p><b>Explore the demo server</b></p>
+            <p>Type <kbd>/</kbd> for prompts or <kbd>@</kbd> for resources.<br />Find the Pirate agent in the agent menu.</p>
           </div>
         </chat-show>
-        <span class="note n-header"><code>::part(header)</code></span>
-        <span class="note n-messages"><code>::part(messages)</code></span>
-        <span class="note n-composer"><code>::part(composer)</code></span>
-        <figcaption>The red labels are the CSS part names you style it by.</figcaption>
+        <figcaption>The demo server runs in this page. To send a message, add an Anthropic key in settings.</figcaption>
       </figure>
     </section>
 
     <section class="ship">
-      <h2>One server is the whole app</h2>
-      <p>On the web, you deploy a site and every browser can open it. Chatshow applies that to agents: everything your app needs travels in one MCP server, and the host renders all of it.</p>
+      <h2>Serve tools, UI and agents together</h2>
+      <p>An MCP server can provide tools, UI, tasks, skills and agent configuration. Chatshow connects to the server and presents them in the chat.</p>
       <pre class="tree"><code>your-app MCP server
 ├─ tools            what the agent can do
 ├─ ui://…           its interface, as MCP Apps
@@ -54,9 +65,9 @@
       <p>People see the agent offered in the menu, review its instructions and servers, and install it. When you deploy a new version, they see what changed before it runs.</p>
     </section>
 
-    <section class="hosts">
-      <h2>The standards, actually implemented</h2>
-      <p>A standard is only useful once hosts render it. These are the ones Chatshow covers, including the extensions most hosts don't support yet.</p>
+    <section class="hosts" id="standards">
+      <h2>Supported standards</h2>
+
       <dl>
         <div><dt>MCP Apps</dt><dd>Tool UIs in sandboxed frames that call tools, send messages, update the model's context and inherit your theme. <span class="stage">Stable</span></dd></div>
         <div><dt>Tasks</dt><dd>Long calls run as tasks: polled, can pause to ask for input, can be cancelled, and survive a reload. <span class="stage">Beta</span></dd></div>
@@ -73,8 +84,8 @@
     </section>
 
     <section class="compare">
-      <h2>A browser, not a portal</h2>
-      <p>LibreChat, Open WebUI and Langdock are complete apps, with accounts, history and knowledge bases built in. Chatshow leaves those to the server or to your product, and puts its effort into supporting every standard a server can use.</p>
+      <h2>How it compares</h2>
+      <p>LibreChat, Open WebUI and Langdock include accounts, history and knowledge bases. Chatshow is a component; those features belong to your app or its MCP servers.</p>
       <div class="table-wrap"><table>
         <thead><tr><th scope="col"></th><th scope="col">Chatshow</th><th scope="col">LibreChat</th><th scope="col">Open WebUI</th><th scope="col">Langdock</th><th scope="col">CopilotKit</th></tr></thead>
         <tbody>
@@ -87,22 +98,17 @@
           <tr><th scope="row">Accounts, history, RAG</th><td>Your app</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Your app</td></tr>
         </tbody>
       </table></div>
-      <p class="fine">A dash means we found no documentation of it as of December 2026. The <a href="./api/#how-it-compares">full comparison</a> has sources and the reasoning behind what Chatshow leaves out.</p>
+      <p class="fine">A dash means we found no documentation of it as of December 2026. The <a href="./api/#how-it-compares">full comparison</a> describes the scope of each feature.</p>
     </section>
 
     <section class="embed">
-      <h2>Embed it, or build from it</h2>
-      <p>It brings no agent, prompt or model of its own; the page and the servers decide. Give it servers and, if you like, a model or a remote AG-UI agent; without either, people pick a provider and key themselves. Want a different interface? The host logic underneath (<code>ChatHost</code>, <code>McpConnection</code>, <code>runAgent</code>, <code>mountApp</code>) is exported. The same host also runs in the terminal: <code>npx chatshow ./my-agent</code>, or as an <a href="https://opentui.com">OpenTUI</a> component from <code>chatshow/tui</code> with the same menus, panels and dialogs. It's all MIT licensed.</p>
-      <pre><code>&lt;script type="module"&gt;
-  import 'chatshow';
-  const chat = document.querySelector('chat-show');
-  chat.servers = [{ name: 'your-app', url: 'https://example.com/mcp' }];
-&lt;/script&gt;
-&lt;chat-show style="height: 600px"&gt;&lt;/chat-show&gt;</code></pre>
+      <h2>Custom interfaces</h2>
+      <p>Supply servers and an AI SDK model or remote AG-UI agent. Users can also choose a provider and enter a key in settings. Chatshow has no built-in agent or prompt.</p>
+      <p>For a custom interface, use the exported <code>ChatHost</code>, <code>McpConnection</code>, <code>runAgent</code> and <code>mountApp</code>. The terminal host is available through <code>npx chatshow ./my-agent</code> or the <a href="https://opentui.com">OpenTUI</a> component in <code>chatshow/tui</code>.</p>
     </section>
 
-    <section class="theme">
-      <h2>Theme it with the tokens you already have</h2>
+    <section class="theme" id="themes">
+      <h2>Use your design system</h2>
       <p>Its tokens are the MCP Apps style variables, so one mapping styles the chat and every app inside it. Switch the chat above to a design system:</p>
       <fieldset class="switch" id="theme">
         <legend class="sr-only">Design system</legend>
