@@ -1,0 +1,18 @@
+# The PR title decides the next version (release.config.js), so it has to be a Conventional Commit.
+name: PR title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }} # never inline: it's untrusted text
+        run: |
+          [[ "$TITLE" =~ ^(feat|fix|perf|docs|refactor|test|build|ci|chore|style|revert)(\([^\)]+\))?!?:\ .+ ]] && exit
+          echo "::error::Start the PR title with a type, such as 'feat: …' (new feature), 'fix: …' (bug fix) or 'docs: …'. See CONTRIBUTING.md."
+          exit 1

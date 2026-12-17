@@ -1,2 +1,4 @@
-/** What this host tells MCP servers and apps it is. A test keeps it equal to package.json. */
-export const VERSION = '0.1.1';
+declare const __VERSION__: string; // filled in from package.json by the build (vite.config.ts)
+
+/** What this host tells MCP servers and apps it is. */
+export const VERSION = __VERSION__;

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { defaultSystem } from '@chakra-ui/react';
+import pkg from '../package.json' with { type: 'json' };
 
 // Chakra's own variables, from Chakra, so the demo's Chakra theme can't drift from the real one.
 const toCss = (o: object): string => Object.entries(o).map(([k, v]) => (typeof v === 'object' ? `${k.replaceAll('&', '')}{${toCss(v)}}` : `${k}:${v};`)).join('');
@@ -14,5 +15,6 @@ const chakraTokens: Plugin = {
 export default defineConfig({
   plugins: [chakraTokens],
   base: './',
+  define: { __VERSION__: JSON.stringify(pkg.version) },
   build: { outDir: '../_site', emptyOutDir: true, target: 'es2022' },
 });
