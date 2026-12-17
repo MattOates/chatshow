@@ -2,7 +2,7 @@
 /// <reference types="node" />
 // AG-UI: a remote agent runs the loop. A fetch stub plays the agent, replaying scripted SSE events and
 // recording each RunAgentInput, so tests see exactly what the host sends back (tool results, resume).
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/server';
 import { InMemoryTransport } from '@modelcontextprotocol/client';
@@ -177,7 +177,7 @@ it('asks an interrupt with a responseSchema as a form; dismissing a second one c
 });
 
 it('cancels an interrupt that has expired, or that expires while it is asked', async () => {
-  const soon = new Date(Date.now() + 150).toISOString();
+  const soon = new Date(Date.now() + 1000).toISOString();
   const { host, inputs } = await start((b, n) => n === 0
     ? [started(b), interrupt(b, { id: 'old', reason: 'confirm', message: 'Too late?', expiresAt: '2000-01-01T00:00:00Z' }, { id: 'soon', reason: 'confirm', message: 'Quick?', expiresAt: soon })]
     : [started(b), ...say('m2', 'ok'), finished(b)]);
@@ -188,6 +188,18 @@ it('cancels an interrupt that has expired, or that expires while it is asked', a
   expect(host.dialog).toBeUndefined();
   expect(inputs[1].resume).toEqual([{ interruptId: 'old', status: 'cancelled' }, { interruptId: 'soon', status: 'cancelled' }]);
   expect(host.items.filter((i) => i.kind === 'notice').map((i: any) => i.text)).toEqual(['“Too late?” expired before it was answered', '“Quick?” expired before it was answered']);
+});
+
+it('still cancels an interrupt whose deadline passes while its dialog is being built', async () => {
+  const deadline = Date.now() + 1000;
+  // Formatting "Answer by" is slow the first time on a cold machine; here it lasts past the deadline.
+  const slow = vi.spyOn(Date.prototype, 'toLocaleTimeString').mockImplementation(() => { while (Date.now() <= deadline); return 'soon'; });
+  const { host, inputs } = await start((b, n) => n === 0
+    ? [started(b), interrupt(b, { id: 'i1', reason: 'confirm', message: 'Quick?', expiresAt: new Date(deadline).toISOString() })]
+    : [started(b), ...say('m2', 'ok'), finished(b)]);
+  await host.send('hi');
+  slow.mockRestore();
+  expect(inputs[1].resume).toEqual([{ interruptId: 'i1', status: 'cancelled' }]);
 });
 
 it('asks open interrupts again after a reload, and resumes the same thread', async () => {

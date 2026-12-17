@@ -719,7 +719,7 @@ export class ChatHost extends EventTarget {
       let close: (() => void) | undefined;
       const wait = i.expiresAt ? new Date(i.expiresAt).getTime() - Date.now() : NaN;
       // ponytail: expiry closes the dialog at the deadline; no live countdown in it.
-      const timer = wait > 0 ? setTimeout(() => { this.note(`“${i.message ?? i.reason}” expired before it was answered`); close?.(); finish({ status: 'cancelled' }); }, wait) : undefined;
+      const timer = !Number.isNaN(wait) ? setTimeout(() => { this.note(`“${i.message ?? i.reason}” expired before it was answered`); close?.(); finish({ status: 'cancelled' }); }, Math.max(0, wait)) : undefined;
       if (i.responseSchema) {
         const params = { mode: 'form', message: [i.message ?? i.reason, call && `Tool: ${call.name}\n${JSON.stringify(call.args, null, 2)}`, until].filter(Boolean).join('\n\n'), requestedSchema: i.responseSchema } as ElicitRequestParams;
         void this.ask<ElicitResult>((resolve) => { close = () => resolve({ action: 'cancel' }); return { kind: 'elicit', server: by, params, resolve }; })
