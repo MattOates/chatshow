@@ -1,5 +1,5 @@
 # Every push to main: tests it, then semantic-release works out the version from the commits (release.config.js),
-# publishes it to npm, tags it and creates the GitHub release. Nothing happens if no commit calls for a release.
+# publishes it to npm, tags it and creates the GitHub release. Nothing happens unless the package itself changed.
 # npm signs this workflow in as a trusted publisher, by this file's name, so there's no token:
 # npmjs.com → chatshow → Settings → Trusted publisher. https://docs.npmjs.com/trusted-publishers
 name: Release

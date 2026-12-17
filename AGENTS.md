@@ -78,5 +78,5 @@ Needs Node 26.4+ (`.nvmrc`) and Chrome. `make` lists every target.
 - **Every behaviour change needs a test**, so nobody has to check it by hand. Use `MockLanguageModelV4` and an in-memory MCP server, as in `test/element.test.ts`; never a real model or key. Use a `*.browser.test.ts` only for what happy-dom can't do (iframes, workers, CSP).
 - **Public API needs a doc comment**: TypeDoc builds the reference from it. Custom events, parts and slots are documented on the `ChatShow` class.
 - **Style:** match the code around it. Strict TypeScript, small functions, comments that say why. `ponytail:` comments mark deliberate shortcuts, naming the limit and what to do when it's reached.
-- **PR titles are [Conventional Commits](https://www.conventionalcommits.org)** (`feat: …`, `fix: …`, `docs: …`). Merging to `main` releases, and the title picks the version: see [CONTRIBUTING.md](CONTRIBUTING.md#make-a-change). Never bump the version or push a version tag.
+- **PR titles are [Conventional Commits](https://www.conventionalcommits.org)** (`feat: …`, `fix: …`, `docs: …`). Merging a change to `src/`, `themes/` or `package.json` releases it, and the title picks the version: see [CONTRIBUTING.md](CONTRIBUTING.md#make-a-change). Never bump the version or push a version tag.
 - Don't commit `dist/` or `_site/`.
