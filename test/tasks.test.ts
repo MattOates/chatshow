@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { runTask, pendingTasks } from '../src/tasks';
+import { runTask, pendingTasks, resumeTask } from '../src/tasks';
 
 it('drives a task working → input_required → completed and answers input via tasks/update', async () => {
   const base = { createdAt: '', lastUpdatedAt: '', ttlMs: null, pollIntervalMs: 1 };
@@ -42,4 +42,17 @@ it('keeps the other server’s task when IDs and display names match', async () 
   expect(pendingTasks(b.config.url)).toHaveLength(0);
   await pending;
   expect(pendingTasks(a.config.url)).toHaveLength(0);
+});
+
+it('retains a task across failed polls and resume attempts until completion', async () => {
+  const url = 'https://retry.test';
+  const conn: any = { name: 'demo', config: { url }, request: async () => { throw Error('offline'); } };
+  const failed = await runTask(conn, { taskId: 'one', status: 'working', pollIntervalMs: 1 }, { tool: 'slow' });
+  expect(failed.isError).toBe(true);
+  const [saved] = pendingTasks(url);
+  expect((await resumeTask(conn, saved, () => {})).isError).toBe(true);
+  expect(pendingTasks(url)).toEqual([saved]);
+  conn.request = async () => ({ taskId: 'one', status: 'completed', result: { content: [] } });
+  expect(await resumeTask(conn, saved, () => {})).toEqual({ content: [] });
+  expect(pendingTasks(url)).toEqual([]);
 });

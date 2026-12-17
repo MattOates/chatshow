@@ -75,16 +75,22 @@ export async function runTask(
       }
       if (!signal.aborted) t = await conn.request('tasks/get', { taskId });
     }
+  } catch (e) {
+    return err(e instanceof Error ? e.message : String(e));
   } finally {
-    save(otherTasks(server, taskId));
+    if (signal.aborted || ['completed', 'failed', 'cancelled'].includes(t.status)) save(otherTasks(server, taskId));
   }
 }
 
 /** Resume polling a task that outlived a page load. */
 export async function resumeTask(conn: McpConnection, s: Stored, onUpdate?: (t: TaskView) => void) {
-  const t = await conn.request('tasks/get', { taskId: s.taskId }).catch(() => undefined);
-  if (!t) { save(otherTasks(s.server, s.taskId)); return undefined; }
-  return runTask(conn, t, { tool: s.tool, onUpdate });
+  try {
+    const t = await conn.request('tasks/get', { taskId: s.taskId });
+    return runTask(conn, t, { tool: s.tool, onUpdate });
+  } catch (e) {
+    // A failed lookup gives no terminal status. Retry on the next connection.
+    return err(e instanceof Error ? e.message : String(e));
+  }
 }
 
 const err = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] });

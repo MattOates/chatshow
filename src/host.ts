@@ -512,6 +512,7 @@ export class ChatHost extends EventTarget {
     if (!c) return;
     await c.close();
     await c.connect(this.transportFor?.(c.config));
+    if (this.entries.has(c)) this.resumeTasks(c);
     this.changed();
   }
 
