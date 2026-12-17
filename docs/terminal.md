@@ -12,6 +12,8 @@ npx chatshow --agui http://localhost:8000/ --server https://example.com/mcp   # 
 
 `npx chatshow` opens the full-screen UI below (with Bun, or Node 26.4+, which it starts with `--experimental-ffi`); piped, or with `--plain`, it's a line-by-line chat. State lasts for the session. Run Node with `--localstorage-file=<path>` to keep it between runs, like the browser's localStorage (`make terminal` and `make plain` do).
 
+`--chat <url>` uses [your own backend](backend.md), a `useChat` route, instead of a model.
+
 **`chatshow/tui`** is `<chat-show>` as an [OpenTUI](https://opentui.com) renderable, to drop into any OpenTUI layout. It takes the element's properties (`model`, `aguiUrl`, `codeMode`, `agent`, `servers`, `fetch`, `toolApproval`, `storageKey`, `placeholder`) and has its methods (`send`, `stop`, `clear`, `retry`, `switchAgent`). It emits `message`, `error` and `log`. Its `host` is the `ChatHost` behind it.
 
 - The header has the agent menu, Servers, Context, model settings and new chat. You can click it or use F2–F5 and Ctrl+N.

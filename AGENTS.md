@@ -41,7 +41,7 @@ element.ts (web)    tui.ts (OpenTUI)    node.ts repl (line by line)
           \              |              /
                      host.ts             ChatHost: state, turns, dialogs as data
                         |
-      loop.ts   mcp.ts   agui.ts   codemode.ts   config.ts   registry.ts ...
+      loop.ts   transport.ts   agui.ts   mcp.ts   codemode.ts   config.ts   registry.ts ...
 ```
 
 | Files | |
@@ -52,6 +52,7 @@ element.ts (web)    tui.ts (OpenTUI)    node.ts repl (line by line)
 | `loop.ts`, `messages.ts`, `model.ts` | The agent loop, message conversion, built-in model settings |
 | `mcp.ts`, `tasks.ts`, `events.ts`, `files.ts`, `skills.ts`, `cards.ts`, `apps.ts`, `auth.ts` | MCP connections, and one file per extension or concern |
 | `config.ts`, `registry.ts`, `servers.ts`, `storage.ts` | Agent config formats, agents offered by servers, the person's server choices, safe localStorage |
+| `transport.ts` | The app's own backend runs the loop, over the AI SDK's `ChatTransport` |
 | `codemode.ts`, `quickjs.ts` | Code Mode, with its browser and Node sandboxes |
 
 ## Commands

@@ -3,7 +3,7 @@
 import type { DetailedHTMLProps, HTMLAttributes } from 'react';
 import type { ChatShow, ChatShowEventMap } from './element.js';
 
-type Settable = 'agent' | 'agentSrc' | 'model' | 'servers' | 'fetch' | 'oauth' | 'toolApproval' | 'codeMode' | 'aguiUrl' | 'storageKey' | 'placeholder';
+type Settable = 'agent' | 'agentSrc' | 'model' | 'servers' | 'fetch' | 'oauth' | 'toolApproval' | 'codeMode' | 'aguiUrl' | 'transport' | 'chatId' | 'initialMessages' | 'storageKey' | 'placeholder';
 
 /** The props of `<chat-show>` in React: its properties, plus `onchatshow-message` and the other events. */
 export type ChatShowProps = Omit<DetailedHTMLProps<HTMLAttributes<ChatShow>, ChatShow>, Settable>

@@ -1,5 +1,5 @@
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
-import type { LanguageModel, ModelMessage } from 'ai';
+import type { ChatTransport, LanguageModel, ModelMessage, UIMessage } from 'ai';
 import type { ContentBlock, FetchLike } from '@modelcontextprotocol/client';
 import { readFiles, type AgentConfig, type AgentInput, type McpServerConfig } from './config.js';
 import type { McpConnection } from './mcp.js';
@@ -33,6 +33,8 @@ export class ChatShow extends LitElement {
   static properties = {
     agent: { attribute: false },
     agentSrc: { attribute: 'agent-src' },
+    chatId: { attribute: 'chat-id' },
+    initialMessages: { attribute: false },
     servers: { attribute: false },
     // These forward to the host (own accessors), so they apply even before the first render.
     toolApproval: { attribute: 'tool-approval', noAccessor: true },
@@ -49,6 +51,10 @@ export class ChatShow extends LitElement {
   declare agentSrc: string | undefined;
   /** MCP servers the page provides. They belong to the default agent; an installed agent uses only its own. */
   declare servers: McpServerConfig[];
+  /** The conversation's id, sent to your backend (`transport`). Changing it opens that chat, with `initialMessages`. */
+  declare chatId: string | undefined;
+  /** A conversation to start with, such as one your backend stored. Read at first render and when `chatId` changes. */
+  declare initialMessages: UIMessage[] | undefined;
   declare placeholder: string;
   /** @internal */
   declare menu: { kind: '/' | '@'; entries: MenuEntry[] } | undefined;
@@ -90,6 +96,12 @@ export class ChatShow extends LitElement {
   /** A remote AG-UI agent that runs the loop instead of a model. Needs the optional peer `@ag-ui/client`. */
   get aguiUrl() { return this.host.aguiUrl; }
   set aguiUrl(v: string | undefined) { this.host.aguiUrl = v || undefined; this.requestUpdate(); }
+  /**
+   * Your backend runs the loop instead of a model, over the AI SDK's chat protocol: any `ChatTransport`, such as
+   * `new DefaultChatTransport({ api: '/api/chat' })`. See the "Your own backend" guide.
+   */
+  get transport(): ChatTransport<UIMessage> | undefined { return this.host.transport; }
+  set transport(v: ChatTransport<UIMessage> | undefined) { this.host.transport = v; this.requestUpdate(); }
   /** Fetch used for MCP requests: point it at a CORS proxy, or add a token. */
   get fetch(): FetchLike | undefined { return this.host.fetch; }
   set fetch(v: FetchLike | undefined) { this.host.fetch = v; }
@@ -146,7 +158,10 @@ export class ChatShow extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     const h = this.host;
+    if (this.hasUpdated && changed.has('chatId') && this.chatId && this.chatId !== h.chatId) void this.openChat(this.chatId, this.initialMessages);
     if (!this.hasUpdated) {
+      if (this.chatId) h.chatId = this.chatId;
+      h.initialMessages = this.initialMessages;
       h.servers = this.servers;
       void h.start(this.agent ?? this.agentSrc);
     } else if (changed.has('agent') || changed.has('agentSrc')) void h.setAgent(this.agent ?? this.agentSrc);
@@ -163,6 +178,11 @@ export class ChatShow extends LitElement {
     this.apps.clear();
     this.host.clear();
   };
+  /** Switch to another conversation, such as one your backend stored. */
+  openChat(id: string, messages: UIMessage[] = []) {
+    this.clear();
+    return this.host.openChat(id, messages);
+  }
   /** Run the last turn again (after an error). */
   retry() { return this.host.retry(); }
   /** Take back your last message: it goes back into the composer to change and send again. */
@@ -285,7 +305,7 @@ export class ChatShow extends LitElement {
         <span class="spacer"></span>
         ${this.renderServersButton()}
         <button class="hbtn" part="context-button" aria-pressed=${this.panel === 'context'} @click=${() => this.togglePanel('context')}>Context</button>
-        <button class="icon" title="Model settings" @click=${() => h.openSettings()}>⚙</button>
+        ${h.transport ? nothing : html`<button class="icon" title="Model settings" @click=${() => h.openSettings()}>⚙</button>`}
         <button class="icon" title="New chat" @click=${this.clear}>＋</button>
       </header>
       <div class="messages" part="messages" role="log" aria-live="polite"
@@ -414,7 +434,7 @@ export class ChatShow extends LitElement {
 /** Events `<chat-show>` fires. They bubble and cross shadow roots. */
 export interface ChatShowEventMap {
   /** A turn finished; `messages` is the whole conversation (AI SDK `ModelMessage`s). */
-  'chatshow-message': CustomEvent<{ messages: ModelMessage[] }>;
+  'chatshow-message': CustomEvent<{ messages: ModelMessage[]; uiMessages: UIMessage[]; chatId: string }>;
   /** Something failed (model, server, tool, file); it is also shown in the chat. */
   'chatshow-error': CustomEvent<{ error: unknown }>;
   /** A log message from an MCP server. */

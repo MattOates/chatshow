@@ -3,6 +3,7 @@
 // `chatshow [agent-folder] --model anthropic:claude-opus-5-5 [--server https://…/mcp] [--yes]`
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
+import { DefaultChatTransport } from 'ai';
 import { createModel, loadAgentDir, repl, type ModelSettings } from './node.js';
 
 const { values, positionals } = parseArgs({
@@ -11,6 +12,7 @@ const { values, positionals } = parseArgs({
     model: { type: 'string', short: 'm' },
     'base-url': { type: 'string' },
     agui: { type: 'string' },
+    chat: { type: 'string' },
     'code-mode': { type: 'boolean' },
     server: { type: 'string', short: 's', multiple: true },
     yes: { type: 'boolean', short: 'y' },
@@ -19,13 +21,14 @@ const { values, positionals } = parseArgs({
   },
 });
 
-if (values.help || (!values.model && !values.agui)) {
-  console.log(`Usage: chatshow [agent-folder] (--model <provider>:<model> | --agui <url>) [options]
+if (values.help || (!values.model && !values.agui && !values.chat)) {
+  console.log(`Usage: chatshow [agent-folder] (--model <provider>:<model> | --agui <url> | --chat <url>) [options]
 
   agent-folder        AGENTS.md, plugin.json, .agents/, root_agent.yaml, .agf.yaml, mcp.json, SKILL.md folders…
   -m, --model         anthropic:<model> (ANTHROPIC_API_KEY), or openai-compatible:<model> with --base-url (OPENAI_API_KEY)
       --base-url      endpoint for openai-compatible (OpenAI, OpenRouter, Ollama, LM Studio…)
       --agui <url>    a remote AG-UI agent runs the loop instead of a model (npm i @ag-ui/client)
+      --chat <url>    your backend runs the loop, over the AI SDK's chat protocol (a useChat route)
       --code-mode     the model writes code against its tools, run in QuickJS (npm i quickjs-emscripten)
   -s, --server <url>  an extra MCP server (repeatable)
   -y, --yes           run tools without asking (default: ask unless a tool is read-only)
@@ -49,6 +52,7 @@ async function model(spec: string) {
 const options = {
   model: values.model ? await model(values.model) : undefined,
   aguiUrl: values.agui,
+  transport: values.chat ? new DefaultChatTransport({ api: values.chat }) : undefined,
   codeMode: values['code-mode'],
   agent: positionals[0] ? await loadAgentDir(positionals[0]) : undefined,
   servers: (values.server ?? []).map((url) => ({ name: new URL(url).hostname.replace(/\W+/g, '_'), url })),

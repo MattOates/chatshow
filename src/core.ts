@@ -14,4 +14,5 @@ export { FILES_EXTENSION_ID, type FileBinder, type FileInput, type UploadTarget 
 export type { ServerPrefs } from './servers.js';
 export { ChatHost, agentName, installReview, completePromptArg, type Item, type Dialog, type ServerRow, type ContextView, type TurnUsage, type MenuEntry } from './host.js';
 export { resultText, userContent, fromBlock, toPart, type Attachment } from './messages.js';
+export type { UiThread } from './transport.js';
 export type { AguiThread, Interrupt as AguiInterrupt, ResumeResponse as AguiResumeResponse } from './agui.js';

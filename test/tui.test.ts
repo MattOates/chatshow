@@ -189,6 +189,17 @@ it('shows an AG-UI agent’s endpoint and shared state in the Context panel, and
   await expect.poll(frame).toContain('AG-UI agent https://agent.test/run · shared state');
 });
 
+it('is a front end for a backend: its reply shows, and Context says what it can’t', async () => {
+  const transport = { reconnectToStream: async () => null, sendMessages: async () => convertArrayToReadableStream<any>([
+    { type: 'start' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'hi from the backend' }, { type: 'text-end', id: '1' }, { type: 'finish' }]) };
+  const { frame, keys } = await mount(undefined, undefined, { transport, chatId: 'c1' });
+  await keys.typeText('go');
+  keys.pressEnter();
+  await expect.poll(frame).toContain('hi from the backend');
+  keys.pressKey('F4');
+  await expect.poll(frame).toContain('Your backend runs the chat');
+});
+
 it('shows Code Mode: run_code collapsed with its line count, nested calls, and the API in Context', async () => {
   const model = new MockLanguageModelV4({ doStream: [
     turn({ type: 'tool-call', toolCallId: 'rc', toolName: 'run_code', input: JSON.stringify({ code: "const w = await mem.weather();\nreturn w" }) }), say('All done.'),
