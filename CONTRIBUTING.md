@@ -48,5 +48,6 @@ make terminal CODE_MODE=1                        # Code Mode
 
 1. Set the new version with `npm version <version> --no-git-tag-version`, and `VERSION` in `src/version.ts` to match.
 2. Commit that to `main`, then tag it: `git tag v<version> && git push origin v<version>`.
-   The release workflow tests and builds it, then creates the GitHub release with the package attached.
-3. Once that passes, publish the same commit to npm with `npm publish`, which builds first.
+   The release workflow tests and builds it, publishes it to npm, then creates the GitHub release with the same package attached.
+
+Don't run `npm publish` by hand. The workflow signs in to npm as a [trusted publisher](https://docs.npmjs.com/trusted-publishers), so there's no token to keep.
