@@ -1,0 +1,50 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Chatshow",
+  "entryPoints": [
+    "src/index.ts",
+    "src/node.ts",
+    "src/tui.ts",
+    "src/agui.ts"
+  ],
+  "tsconfig": "tsconfig.build.json",
+  "readme": "README.md",
+  "out": "_site/api",
+  "customCss": "site/typedoc.css",
+  "navigationLinks": {
+    "Home": "../",
+    "GitHub": "https://github.com/MattOates/chatshow"
+  },
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "blockTags": [
+    "@param",
+    "@returns",
+    "@example",
+    "@default",
+    "@deprecated",
+    "@see",
+    "@remarks",
+    "@throws",
+    "@typeParam",
+    "@fires",
+    "@csspart",
+    "@slot"
+  ],
+  "externalSymbolLinkMappings": {
+    "@lit/reactive-element": {
+      "PropertyDeclaration": "https://lit.dev/docs/api/ReactiveElement/#PropertyDeclaration"
+    },
+    "@modelcontextprotocol/client": {
+      "*": "https://modelcontextprotocol.io/"
+    }
+  },
+  "projectDocuments": [
+    "docs/usage.md",
+    "docs/theming.md",
+    "docs/terminal.md",
+    "docs/code-mode.md",
+    "docs/ag-ui.md"
+  ]
+}

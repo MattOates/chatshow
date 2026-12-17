@@ -1,0 +1,41 @@
+/*
+ * Material 3 → Chatshow.
+ *
+ * Chatshow's tokens are the MCP Apps standard style variables, so this one mapping themes the chat
+ * and every MCP App rendered inside it. Load your Material 3 theme first (the --md-sys-* custom
+ * properties, e.g. exported from Material Theme Builder), then this file.
+ *
+ * Material 3 has no success/warning colour roles; those keep Chatshow's defaults unless you set them.
+ */
+chat-show {
+  --color-background-primary: var(--md-sys-color-surface);
+  --color-background-secondary: var(--md-sys-color-surface-container);
+  --color-background-tertiary: var(--md-sys-color-surface-container-high);
+  --color-background-inverse: var(--md-sys-color-inverse-surface);
+  --color-background-info: var(--md-sys-color-primary-container);
+  --color-background-danger: var(--md-sys-color-error-container);
+
+  --color-text-primary: var(--md-sys-color-on-surface);
+  --color-text-secondary: var(--md-sys-color-on-surface-variant);
+  --color-text-tertiary: var(--md-sys-color-outline);
+  --color-text-inverse: var(--md-sys-color-inverse-on-surface);
+  --color-text-info: var(--md-sys-color-primary);
+  --color-text-danger: var(--md-sys-color-error);
+
+  --color-border-primary: var(--md-sys-color-outline-variant);
+  --color-border-secondary: var(--md-sys-color-surface-container-highest);
+  --color-ring-primary: var(--md-sys-color-primary);
+
+  --chatshow-color-accent: var(--md-sys-color-primary);
+  --chatshow-color-on-accent: var(--md-sys-color-on-primary);
+
+  --font-sans: var(--md-ref-typeface-plain, Roboto, system-ui, sans-serif);
+  --font-text-sm-size: var(--md-sys-typescale-body-small-size, 0.75rem);
+  --font-text-md-size: var(--md-sys-typescale-body-large-size, 1rem);
+  --font-text-md-line-height: 1.5;
+
+  --border-radius-sm: var(--md-sys-shape-corner-small, 8px);
+  --border-radius-md: var(--md-sys-shape-corner-medium, 12px);
+  --border-radius-lg: var(--md-sys-shape-corner-large, 16px);
+  --border-radius-full: var(--md-sys-shape-corner-full, 9999px);
+}

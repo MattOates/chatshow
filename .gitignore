@@ -1,0 +1,11 @@
+node_modules
+dist
+*.log
+.venv
+_site
+.chatshow-storage*
+__pycache__
+.DS_Store
+*.tgz
+.env*
+.claude/settings.local.json

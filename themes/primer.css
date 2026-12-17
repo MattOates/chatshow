@@ -1,0 +1,46 @@
+/*
+ * GitHub Primer → Chatshow.
+ *
+ * Maps Primer's functional variables (from @primer/primitives, or any page already styled with
+ * Primer) onto Chatshow's tokens, the MCP Apps standard style variables, so the chat and every MCP App
+ * in it follow your Primer theme, light or dark. Load your Primer CSS first, then this file.
+ */
+chat-show {
+  --color-background-primary: var(--bgColor-default);
+  --color-background-secondary: var(--bgColor-muted);
+  --color-background-tertiary: var(--bgColor-neutral-muted, var(--bgColor-inset));
+  --color-background-inverse: var(--bgColor-emphasis);
+  --color-background-info: var(--bgColor-accent-muted);
+  --color-background-danger: var(--bgColor-danger-muted);
+  --color-background-success: var(--bgColor-success-muted);
+  --color-background-warning: var(--bgColor-attention-muted);
+
+  --color-text-primary: var(--fgColor-default);
+  --color-text-secondary: var(--fgColor-muted);
+  --color-text-tertiary: var(--fgColor-muted);
+  --color-text-inverse: var(--fgColor-onEmphasis);
+  --color-text-info: var(--fgColor-accent);
+  --color-text-danger: var(--fgColor-danger);
+  --color-text-success: var(--fgColor-success);
+  --color-text-warning: var(--fgColor-attention);
+
+  --color-border-primary: var(--borderColor-default);
+  --color-border-secondary: var(--borderColor-muted);
+  --color-ring-primary: var(--focus-outlineColor, var(--fgColor-accent));
+
+  --chatshow-color-accent: var(--button-primary-bgColor-rest);
+  --chatshow-color-on-accent: var(--button-primary-fgColor-rest);
+
+  --font-sans: var(--fontStack-system, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif);
+  --font-mono: var(--fontStack-monospace, ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace);
+  --font-text-sm-size: 0.75rem;
+  --font-text-md-size: 0.875rem;
+  --font-text-md-line-height: 1.5;
+
+  --border-radius-sm: var(--borderRadius-small, 3px);
+  --border-radius-md: var(--borderRadius-medium, 6px);
+  --border-radius-lg: var(--borderRadius-large, 12px);
+  --border-radius-full: var(--borderRadius-full, 9999px);
+  --shadow-sm: var(--shadow-resting-small);
+  --shadow-md: var(--shadow-floating-small);
+}

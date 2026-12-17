@@ -1,0 +1,26 @@
+# Pushing a tag like v0.1.0 tests and builds that version, and creates its GitHub release with the package attached.
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Tag matches package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: make check
+      - run: npm pack
+      - run: gh release create "$GITHUB_REF_NAME" chatshow-*.tgz --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

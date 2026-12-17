@@ -1,0 +1,28 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: A small page or config is ideal. Remove API keys and tokens.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Chatshow, and your browser or Node
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: MCP server, model or AG-UI agent, if it matters

@@ -1,0 +1,8 @@
+/* The API reference in the site's colours. ponytail: system fonts here; the site's web fonts aren't copied into /api. */
+:root {
+  --light-color-background: #e7ebf0; --light-color-background-secondary: #ffffff; --light-color-text: #1d2633;
+  --light-color-text-aside: #556173; --light-color-link: #1d2633; --light-color-accent: #c9d0da;
+  --dark-color-background: #12161c; --dark-color-background-secondary: #1a1f27; --dark-color-text: #e6eaf0;
+  --dark-color-text-aside: #98a3b3; --dark-color-link: #e6eaf0; --dark-color-accent: #2c333e;
+}
+a { text-decoration-color: light-dark(#d93a26, #ff6a52); }

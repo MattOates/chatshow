@@ -1,0 +1,126 @@
+{
+  "name": "chatshow",
+  "version": "0.1.0",
+  "description": "A browser for MCP servers: a configurable, themable chat host as a web component, with the same host for the terminal",
+  "type": "module",
+  "license": "MIT",
+  "author": "Matt Oates",
+  "homepage": "https://mattoates.github.io/chatshow/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MattOates/chatshow.git"
+  },
+  "bugs": "https://github.com/MattOates/chatshow/issues",
+  "main": "./dist/chatshow.js",
+  "module": "./dist/chatshow.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/chatshow.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./tui": {
+      "types": "./dist/tui.d.ts",
+      "default": "./dist/tui.js"
+    },
+    "./agui": {
+      "types": "./dist/agui.d.ts",
+      "default": "./dist/agui.js"
+    },
+    "./themes/*": "./themes/*"
+  },
+  "files": [
+    "dist",
+    "themes",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "vite site",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "fastmcp": "cd test/fastmcp && uv run server.py",
+    "docs": "npx -y -p typescript@6.0 -p typedoc@0.28 typedoc",
+    "site": "vite build site && npm run docs",
+    "test:unit": "vitest run --project unit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "ai": "^7.1.4",
+    "dompurify": "^3.5.1",
+    "lit": "^3.3.3",
+    "marked": "^18.4.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@ag-ui/client": "^1.0.5",
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/openai-compatible": "^3.0.104",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@opentui/core": "^0.9.17",
+    "@types/node": "^26.6.12",
+    "@vitest/browser-playwright": "^5.1.2",
+    "happy-dom": "^21.0.4",
+    "playwright": "^1.66.0",
+    "quickjs-emscripten": "^0.32.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "@ag-ui/client": ">=1.0.5",
+    "@ai-sdk/anthropic": "*",
+    "@ai-sdk/openai-compatible": "*",
+    "@opentui/core": ">=0.9.17",
+    "quickjs-emscripten": ">=0.32.0"
+  },
+  "peerDependenciesMeta": {
+    "@ai-sdk/anthropic": {
+      "optional": true
+    },
+    "@ai-sdk/openai-compatible": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@ag-ui/client": {
+      "optional": true
+    },
+    "quickjs-emscripten": {
+      "optional": true
+    }
+  },
+  "sideEffects": [
+    "./dist/chatshow.js",
+    "./src/element.ts",
+    "./dist/cli.js"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "chat",
+    "web-component",
+    "lit",
+    "ai-sdk",
+    "agents"
+  ],
+  "bin": {
+    "chatshow": "./dist/cli.js"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=26.4.0"
+    }
+  }
+}

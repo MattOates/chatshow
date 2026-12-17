@@ -1,0 +1,18 @@
+name: Feature or standard
+description: Something Chatshow should support or let you configure
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Chatshow stays a configurable component. See the [boundaries](https://github.com/MattOates/chatshow/blob/main/AGENTS.md#boundaries).
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: A property, event, token or export? Link the spec if it's a standard.

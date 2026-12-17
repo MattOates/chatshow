@@ -1,0 +1,4 @@
+# Keeps GitHub's language stats and diffs about the library, not its fixtures.
+test/fastmcp/** linguist-vendored
+package-lock.json linguist-generated
+test/fastmcp/uv.lock linguist-generated
