@@ -126,7 +126,7 @@ export class ChatShowRenderable extends BoxRenderable {
 
   /** Attach a file from disk (Ctrl+O asks for a path). */
   async attachFile(path: string) {
-    try { this.host.addAttachment(await readFileAttachment(path)); } catch (e) { this.host.fail(e); }
+    await this.host.loadAttachment(readFileAttachment(path));
   }
 
   private button(label: string, onClick: () => void) {

@@ -332,3 +332,13 @@ it('reserves the turn before setup and discards a send superseded by openChat', 
   expect(host.messages.filter((m) => m.role === 'user')).toHaveLength(1);
   expect(text()).toBe('ok');
 });
+
+it('drops queued files and pending reads when switching conversations', async () => {
+  await start(backend([]));
+  const file = { name: 'old.txt', mediaType: 'text/plain', text: 'old' };
+  host.addAttachment(file);
+  const read = host.loadAttachment(Promise.resolve(file));
+  await host.openChat('other');
+  await read;
+  expect(host.attached).toEqual([]);
+});

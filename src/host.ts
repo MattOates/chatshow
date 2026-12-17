@@ -639,6 +639,14 @@ export class ChatHost extends EventTarget {
   }
 
   addAttachment(a: Attachment) { this.attached = [...this.attached, a]; this.changed(); }
+  /** Add a file only if the conversation that requested it is still active. */
+  async loadAttachment(file: Promise<Attachment>) {
+    const { signal } = this.conversation;
+    try {
+      const attachment = await file;
+      if (!signal.aborted) this.addAttachment(attachment);
+    } catch (e) { if (!signal.aborted) this.fail(e); }
+  }
   removeAttachment(i: number) { this.attached = this.attached.filter((_, j) => j !== i); this.changed(); }
 
   /** Add a user message to the log and the history (shown as `shown`, sent as text + attachments). */
@@ -656,6 +664,8 @@ export class ChatHost extends EventTarget {
     this.conversation = new AbortController();
     this.stop();
     this.appContext.clear();
+    this.attached = [];
+    this.notes = [];
     this.messages = [];
     this.items = [];
     this.promptKey = undefined;
@@ -784,6 +794,7 @@ export class ChatHost extends EventTarget {
         const id = e.id;
         this.patchTool(id, { background: true });
         e.done.then((result) => {
+          if (conversation.aborted) return;
           const it = this.tool(id);
           if (!it) return; // conversation was cleared
           it.settle?.(result);
@@ -986,14 +997,12 @@ export class ChatHost extends EventTarget {
 
   private async flushNotes() {
     if (this.busy || !this.notes.length) return;
-    const model = await this.backend();
-    if (!model || this.busy) return;
-    await this.keepTurn();
-    const notes = this.notes.splice(0);
-    const content = notes.flatMap(({ label, result }) => userContent(label, resultAttachments(result)));
-    this.messages = [...this.messages, { role: 'user', content }];
-    this.note(notes.map((n) => n.label).join(' · '));
-    await this.run(model);
+    await this.run(undefined, () => {
+      const notes = this.notes.splice(0);
+      const content = notes.flatMap(({ label, result }) => userContent(label, resultAttachments(result)));
+      this.messages = [...this.messages, { role: 'user', content }];
+      this.note(notes.map((n) => n.label).join(' · '));
+    });
   }
 
   private note(text: string) { this.items = [...this.items, { kind: 'notice', text }]; this.changed(); }
@@ -1117,7 +1126,11 @@ export class ChatHost extends EventTarget {
 
   /** Read an MCP resource into the composer's attachments. */
   async attach(c: McpConnection, r: Resource) {
-    const res = await c.client!.readResource({ uri: r.uri }).catch((e) => (this.fail(e), undefined));
+    const { signal } = this.conversation;
+    const res = await c.client!.readResource({ uri: r.uri }, { signal }).catch((e) => {
+      if (!signal.aborted) this.fail(e);
+    });
+    if (signal.aborted || !res) return;
     for (const ct of res?.contents ?? []) this.attached.push(...fromBlock({ type: 'resource', resource: ct } as ContentBlock));
     this.changed();
   }
