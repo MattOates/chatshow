@@ -177,6 +177,7 @@ export class ChatHost extends EventTarget {
   private abort?: AbortController;
   private conversation = new AbortController();
   private appContext = new Map<string, string>();
+  private approvalScopes = new WeakMap<McpConnection, string>();
   private alwaysAllow = new Set<string>();
   private resolvedModel?: LanguageModel;
   /** Why each connection exists and whether the active agent uses it. */
@@ -541,7 +542,15 @@ export class ChatHost extends EventTarget {
     for (const c of conns) if (c.instructions) sections.push({ label: `Server ${c.name} instructions`, text: `## Instructions from MCP server "${c.name}"\n${c.instructions}` });
     for (const [uri, ctx] of this.appContext) sections.push({ label: `App ${uri}`, text: `## Context from app ${uri}\n${ctx}` });
     if (skills.length) sections.push({ label: `Skills index (${skills.length})`, text: skillsPrompt(skills).trim() });
+    const names = new Set<string>();
     const tools = this.hostTools(conns, skills).map((tool) => {
+      // Normalisation and the provider's 64-character limit can collapse distinct names.
+      const base = tool.name;
+      for (let i = 2; names.has(tool.name); i++) {
+        const suffix = '_' + i;
+        tool.name = base.slice(0, 64 - suffix.length) + suffix;
+      }
+      names.add(tool.name);
       const key = toolKey(tool.server && serverKey(tool.server.config), tool.mcpTool?.name ?? tool.name);
       return { tool, key, server: tool.server?.name, on: !this.prefs.toolsOff.includes(key) };
     });
@@ -1059,11 +1068,17 @@ export class ChatHost extends EventTarget {
 
   private async approveTool(tool: HostTool, args: Record<string, unknown>) {
     const read = tool.mcpTool?.annotations?.readOnlyHint === true || !tool.server;
-    if (this.toolApproval === 'never' || (this.toolApproval === 'auto' && read) || this.alwaysAllow.has(tool.name)) return true;
-    return this.confirm({ title: `Run ${tool.mcpTool?.title ?? tool.name}?`, note: tool.server ? `Server: ${tool.server.name}` : undefined, preview: JSON.stringify(args, null, 2), allowAlways: tool.name });
+    let scope = 'host';
+    if (tool.server) {
+      scope = this.approvalScopes.get(tool.server) ?? generateId();
+      this.approvalScopes.set(tool.server, scope);
+    }
+    const permission = toolKey(scope, tool.mcpTool?.name ?? tool.name);
+    if (this.toolApproval === 'never' || (this.toolApproval === 'auto' && read) || this.alwaysAllow.has(permission)) return true;
+    return this.confirm({ title: `Run ${tool.mcpTool?.title ?? tool.name}?`, note: tool.server ? `Server: ${tool.server.name}` : undefined, preview: JSON.stringify(args, null, 2), allowAlways: permission });
   }
 
-  /** "Always allow" was chosen for a tool in a confirm dialog. */
+  /** Remember the opaque permission key from a confirm dialog for this connection. */
   allowAlways(tool: string) { this.alwaysAllow.add(tool); }
 
   confirm(d: Omit<Extract<Dialog, { kind: 'confirm' }>, 'kind' | 'resolve'>) {

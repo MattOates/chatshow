@@ -342,3 +342,29 @@ it('drops queued files and pending reads when switching conversations', async ()
   await read;
   expect(host.attached).toEqual([]);
 });
+
+it('keeps approval separate from normalised tool names and replacement connections', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'A' })), say('ok'),
+    turn(call('b', 'mem__weather', { city: 'B' })), say('done')]);
+  await start(b, { page: true });
+  const first = host.send('go');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  if (host.dialog?.kind !== 'confirm') throw Error();
+  host.allowAlways(host.dialog.allowAlways!);
+  host.dialog.resolve(true);
+  await first;
+  const server = new McpServer({ name: 'mem', version: '2' });
+  for (const name of ['weather', 'a.b', 'a_b']) {
+    server.registerTool(name, { inputSchema: z.object({ city: z.string() }) }, async () => ({ content: [] }));
+  }
+  const [client, peer] = InMemoryTransport.createLinkedPair();
+  await server.connect(peer);
+  host.servers = [];
+  host.servers = [{ name: 'mem', transport: client }];
+  await expect.poll(() => host.conns[0]?.status).toBe('ready');
+  expect(host.context().tools.map(t => t.tool.name)).toEqual(['mem__weather', 'mem__a_b', 'mem__a_b_2']);
+  const second = host.send('again');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  host.dialog.resolve(false);
+  await second;
+});
