@@ -17,7 +17,7 @@ That only works if hosts implement the standards. As on the early web, a standar
 
 **Open and unopinionated.** It's a building block, not a product with opinions to work around:
 - It has no built-in agent, prompt or model; whatever the page and servers provide is what runs.
-- It takes any AI SDK model, or a remote [AG-UI](docs/ag-ui.md) agent that runs the loop itself.
+- It takes any AI SDK model, or a remote [AG-UI](docs/ag-ui.md) agent that runs the loop itself, or [your own AI SDK backend](docs/backend.md).
 - Every colour, font and radius is an MCP Apps token, and every region is a CSS `::part`.
 - The pieces it's built from (`ChatHost`, `loadAgent`, `McpConnection`, `runAgent`, `mountApp`) are exported, so you can build a different UI on the same host logic, in the browser or [the terminal](docs/terminal.md).
 - Extras stay out of the bundle until you turn them on: AG-UI (`@ag-ui/client`), Code Mode in the terminal (`quickjs-emscripten`), the terminal UI (`@opentui/core`) and the model providers are optional peer dependencies.
@@ -46,6 +46,7 @@ Bundle it with Vite or similar, or import it from `https://esm.sh/chatshow?bundl
 | [Using `<chat-show>`](docs/usage.md) | Properties, methods, events, storage, attachments and browser limits |
 | [Theming](docs/theming.md) | Design tokens, CSS parts and slots; Material 3, Primer and Chakra UI v3 mappings |
 | [React and Chakra UI](docs/react.md) | Typed TSX, Next.js, and following your Chakra v3 theme |
+| [Your own backend](docs/backend.md) | A front end for a `useChat` route, mixed with MCP servers |
 | [In the terminal](docs/terminal.md) | The CLI, the OpenTUI component and the Node API |
 | [Code Mode](docs/code-mode.md) | The model writes code against its tools, in a sandbox |
 | [AG-UI agents](docs/ag-ui.md) | A remote agent runs the loop |
@@ -100,8 +101,8 @@ Protocol 2026-07-28, falling back to 2025-era servers automatically:
 - **No built-in agent, no host prompt.** Unless the page sets an `agent`, the header shows **Select agent**: no agent, the page's agent, installed agents, or **Load agent folder…**, which is reviewed like a server's package.
 - **Which servers are in use.** With no agent or the page's agent, the page's `servers` and the person's own servers are in use. An installed agent uses only its own.
 - **The Servers panel** lists every connection: where it came from (`page`, `you`, `agent “X”`), whether it's in use, its status, and everything it offers. People add, remove, sign in to and switch off servers, and switch off single tools.
-- **The Context panel** shows exactly what the next model call gets: the system prompt in labelled sections (agent, each server's instructions, app context, skills index), and every tool with its switch. With [Code Mode](docs/code-mode.md) on, it shows the TypeScript API the model writes code against; with an [AG-UI agent](docs/ag-ui.md), the agent's endpoint and shared state.
-- **Models:** any [AI SDK](https://ai-sdk.dev) `LanguageModel`, or the built-in settings (Anthropic, or any OpenAI-compatible endpoint). The host runs the agent loop itself, which is what lets Tasks, elicitation and Apps work mid-turn. Or an [AG-UI agent](docs/ag-ui.md) runs the loop on its server, and the host runs your MCP tools for it.
+- **The Context panel** shows exactly what the next model call gets: the system prompt in labelled sections (agent, each server's instructions, app context, skills index), and every tool with its switch. With [Code Mode](docs/code-mode.md) on, it shows the TypeScript API the model writes code against; with an [AG-UI agent](docs/ag-ui.md), the agent's endpoint and shared state. With [your own backend](docs/backend.md), it shows what the page sends; the backend's own prompt and tools can't be seen from here.
+- **Models:** any [AI SDK](https://ai-sdk.dev) `LanguageModel`, or the built-in settings (Anthropic, or any OpenAI-compatible endpoint). The host runs the agent loop itself, which is what lets Tasks, elicitation and Apps work mid-turn. Or an [AG-UI agent](docs/ag-ui.md) runs the loop on its server, and the host runs your MCP tools for it. [Your own backend](docs/backend.md) can do the same over the AI SDK's chat protocol.
 
 ## How it compares
 

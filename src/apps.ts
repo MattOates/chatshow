@@ -15,6 +15,17 @@ export interface AppHost {
   hostContext(): McpUiHostContext;
 }
 
+/**
+ * Where the MCP Apps of a backend's own tools come from: the same two functions the AI SDK's `MCPAppRenderer` takes.
+ * https://ai-sdk.dev/docs/ai-sdk-core/mcp-apps
+ */
+export interface BackendApps {
+  /** Reads a `ui://` resource through your backend (`readMCPAppResource`). */
+  loadResource(app: { resourceUri: string }): Promise<{ html: string; meta?: McpUiResourceMeta }>;
+  /** Runs a tool the app calls. Your backend decides what's allowed (`splitMCPAppTools`). Without it, apps can't call tools. */
+  callTool?(params: { name: string; arguments?: Record<string, unknown> }): Promise<CallToolResult>;
+}
+
 export interface MountedApp { bridge: AppBridge; iframe: HTMLIFrameElement; /** Tells the app the theme or size changed. */ refresh(): void; destroy(): Promise<void> }
 
 /**
@@ -25,14 +36,13 @@ export interface MountedApp { bridge: AppBridge; iframe: HTMLIFrameElement; /** 
  * add a `sandboxProxyUrl` option once there is somewhere to host one.
  */
 export async function mountApp(
-  container: HTMLElement, conn: McpConnection, tool: Tool, args: Record<string, unknown>,
+  container: HTMLElement, conn: McpConnection | BackendApps, tool: Tool, args: Record<string, unknown>,
   result: Promise<CallToolResult>, host: AppHost,
 ): Promise<MountedApp> {
   const uri = appUri(tool)!;
-  const res = await conn.client!.readResource({ uri });
-  const content = res.contents[0] as { text?: string; blob?: string; _meta?: { ui?: McpUiResourceMeta } };
-  const html = content.text ?? (content.blob ? new TextDecoder().decode(Uint8Array.from(atob(content.blob), (c) => c.charCodeAt(0))) : '');
-  const ui = content._meta?.ui ?? {};
+  const backend = 'loadResource' in conn ? conn : undefined;
+  const client = 'loadResource' in conn ? null : conn.client!;
+  const { html, ui } = backend ? await backend.loadResource({ resourceUri: uri }).then((r) => ({ html: r.html, ui: r.meta ?? {} })) : await readApp(client!, uri);
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts allow-forms');
@@ -41,12 +51,13 @@ export async function mountApp(
   iframe.title = tool.title ?? tool.name;
   container.replaceChildren(iframe);
 
-  const bridge = new AppBridge(conn.client!, { name: 'chatshow', version: VERSION }, {
-    openLinks: {}, downloadFile: {}, serverTools: { listChanged: true }, serverResources: { listChanged: true }, logging: {},
+  const bridge = new AppBridge(client, { name: 'chatshow', version: VERSION }, {
+    openLinks: {}, downloadFile: {}, ...(client ? { serverTools: { listChanged: true }, serverResources: { listChanged: true } } : backend?.callTool ? { serverTools: {} } : {}), logging: {},
     message: { text: {}, image: {} }, updateModelContext: { text: {}, structuredContent: {} },
     sandbox: { csp: ui.csp, permissions: ui.permissions },
   }, { hostContext: { ...host.hostContext(), toolInfo: { tool } } });
 
+  if (backend?.callTool) bridge.oncalltool = (params) => backend.callTool!({ name: params.name, arguments: params.arguments });
   bridge.onsizechange = ({ height }) => { if (height) iframe.style.height = `${height}px`; };
   bridge.onmessage = async ({ content }) => { host.message(content as ContentBlock[]); return {}; };
   bridge.onupdatemodelcontext = async ({ content, structuredContent }) => { host.modelContext(uri, content as ContentBlock[], structuredContent); return {}; };
@@ -82,6 +93,15 @@ export async function mountApp(
     bridge, iframe,
     refresh: () => bridge.setHostContext({ ...host.hostContext(), displayMode: iframe.hasAttribute('data-fullscreen') ? 'fullscreen' : 'inline', toolInfo: { tool } }),
     destroy: async () => { await bridge.teardownResource({}).catch(() => {}); await bridge.close(); iframe.remove(); },
+  };
+}
+
+async function readApp(client: NonNullable<McpConnection['client']>, uri: string) {
+  const res = await client.readResource({ uri });
+  const content = res.contents[0] as { text?: string; blob?: string; _meta?: { ui?: McpUiResourceMeta } };
+  return {
+    html: content.text ?? (content.blob ? new TextDecoder().decode(Uint8Array.from(atob(content.blob), (c) => c.charCodeAt(0))) : ''),
+    ui: content._meta?.ui ?? {},
   };
 }
 

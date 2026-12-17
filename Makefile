@@ -10,6 +10,7 @@
 #   make terminal MODEL=openai-compatible:llama3.2 BASE_URL=http://localhost:11434/v1   e.g. Ollama
 #   make terminal SERVER=http://127.0.0.1:8765/mcp   also connect to `make fastmcp` (or any MCP URL)
 #   make terminal AGUI=http://localhost:8000/        a remote AG-UI agent runs the loop
+#   make terminal CHAT=http://localhost:3000/api/chat  your backend runs the loop (a `useChat` route)
 #   make terminal CODE_MODE=1                        the model writes code against its tools (Code Mode)
 
 MODEL ?= anthropic:claude-opus-5-5
@@ -17,8 +18,9 @@ BASE_URL ?=
 AGENT ?= site/demo-agent
 SERVER ?=
 AGUI ?=
+CHAT ?=
 CODE_MODE ?=
-CLI_ARGS = $(AGENT) --model $(MODEL) $(if $(BASE_URL),--base-url $(BASE_URL)) $(foreach s,$(SERVER),--server $(s)) $(if $(AGUI),--agui $(AGUI)) $(if $(CODE_MODE),--code-mode)
+CLI_ARGS = $(AGENT) --model $(MODEL) $(if $(BASE_URL),--base-url $(BASE_URL)) $(foreach s,$(SERVER),--server $(s)) $(if $(AGUI),--agui $(AGUI)) $(if $(CHAT),--chat $(CHAT)) $(if $(CODE_MODE),--code-mode)
 
 .DEFAULT_GOAL := help
 .PHONY: help install web terminal plain build check test test-unit test-all fastmcp site docs typecheck clean
@@ -50,7 +52,7 @@ dist/cli.js: node_modules $(wildcard src/*.ts)
 
 .PHONY: key
 key:
-	@[ -n "$(AGUI)" ] || case "$(MODEL)" in anthropic:*) [ -n "$$ANTHROPIC_API_KEY" ] || { echo "Set ANTHROPIC_API_KEY, or pick another model: make $(MAKECMDGOALS) MODEL=openai-compatible:<model> BASE_URL=<url>"; exit 1; };; esac
+	@[ -n "$(AGUI)$(CHAT)" ] || case "$(MODEL)" in anthropic:*) [ -n "$$ANTHROPIC_API_KEY" ] || { echo "Set ANTHROPIC_API_KEY, or pick another model: make $(MAKECMDGOALS) MODEL=openai-compatible:<model> BASE_URL=<url>"; exit 1; };; esac
 
 build: node_modules ## Build the library (dist/)
 	npm run build

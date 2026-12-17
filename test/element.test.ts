@@ -733,6 +733,89 @@ describe('AG-UI agent', () => {
   });
 });
 
+describe('own backend (ChatTransport)', () => {
+  const reply = (text: string): any => convertArrayToReadableStream([{ type: 'start', messageId: 'srv' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: text }, { type: 'text-end', id: '1' }, { type: 'finish' }]);
+
+  it('starts from stored messages, says what Context can’t show, and opens another chat when chatId changes', async () => {
+    const sent: any[] = [];
+    const el = document.createElement('chat-show') as ChatShow;
+    el.setAttribute('chat-id', 'c1');
+    Object.assign(el, {
+      storageKey: '', transport: { sendMessages: async (o: any) => { sent.push(o); return reply('hi from the backend'); }, reconnectToStream: async () => null },
+      initialMessages: [{ id: 'u0', role: 'user', parts: [{ type: 'text', text: 'Earlier question' }] }, { id: 'a0', role: 'assistant', parts: [{ type: 'text', text: 'Earlier answer' }] }],
+    });
+    document.body.append(el);
+    await expect.poll(() => $(el, '[part~=messages]')?.textContent).toContain('Earlier answer');
+    expect($(el, '[title="Model settings"]')).toBeNull(); // the backend has the model
+    const details: any[] = [];
+    el.addEventListener('chatshow-message', (e) => details.push(e.detail));
+    await el.send('hello');
+    await el.updateComplete;
+    expect($(el, '[part~=messages]')!.textContent).toContain('hi from the backend');
+    expect(sent[0]).toMatchObject({ chatId: 'c1', body: {} });
+    expect(details[0].uiMessages.map((m: any) => m.id)).toEqual(['u0', 'a0', expect.any(String), 'srv']);
+    await click(el, '[part~=context-button]');
+    expect($(el, '[part~=backend]')!.textContent).toContain("aren't shown here");
+
+    Object.assign(el, { chatId: 'c2', initialMessages: [{ id: 'u9', role: 'user', parts: [{ type: 'text', text: 'Other chat' }] }] });
+    await expect.poll(() => $(el, '[part~=messages]')!.textContent).toContain('Other chat');
+    expect($(el, '[part~=messages]')!.textContent).not.toContain('Earlier');
+    expect(el.host.chatId).toBe('c2');
+  });
+
+  it('keeps the chat and its message ids over a reload, but not under another chatId', async () => {
+    const make = async (chatId?: string) => {
+      const el = document.createElement('chat-show') as ChatShow;
+      Object.assign(el, { chatId, transport: { sendMessages: async () => reply('kept'), reconnectToStream: async () => null } });
+      document.body.append(el);
+      await el.updateComplete;
+      return el;
+    };
+    const a = await make();
+    await a.send('hello');
+    const [id, messages] = [a.host.chatId, a.host.uiMessages];
+    a.remove();
+    const b = await make();
+    expect([b.host.chatId, b.host.uiMessages]).toEqual([id, messages]);
+    b.remove();
+    expect((await make('someone-else')).host.items).toEqual([]);
+  });
+});
+
+describe('own backend, continued', () => {
+  it('a reload in the middle of a reply picks it up from the backend', async () => {
+    const make = async (transport: any) => { const el = document.createElement('chat-show') as ChatShow; Object.assign(el, { transport }); document.body.append(el); await el.updateComplete; return el; };
+    const a = await make({ sendMessages: async () => new ReadableStream({ start(c) { for (const x of [{ type: 'start', messageId: 'm' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'Half' }]) c.enqueue(x); } }), reconnectToStream: async () => null });
+    void a.send('go');
+    await expect.poll(() => a.host.items.length).toBe(2);
+    a.remove();
+    const b = await make({ sendMessages: async () => { throw new Error('sent twice'); }, reconnectToStream: async () => convertArrayToReadableStream([{ type: 'start', messageId: 'm' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'Half, then the rest' }, { type: 'finish' }]) });
+    await expect.poll(() => b.host.items.map((i: any) => i.text)).toEqual(['go', 'Half, then the rest']);
+  });
+
+  it('draws data parts with renderData, keeping its nodes, and files in replies without unsafe links', async () => {
+    const el = document.createElement('chat-show') as ChatShow;
+    let drawn = 0;
+    Object.assign(el, {
+      storageKey: '', renderData: (p: any) => { if (p.type !== 'data-weather') return; drawn++; const n = document.createElement('b'); n.className = 'wx'; n.textContent = p.data.city; return n; },
+      transport: { reconnectToStream: async () => null, sendMessages: async () => convertArrayToReadableStream([{ type: 'start' }, { type: 'data-weather', data: { city: 'Oslo' } }, { type: 'data-other', data: { a: 1 } },
+        { type: 'file', mediaType: 'image/png', url: 'https://e.test/a.png' }, { type: 'file', mediaType: 'application/pdf', url: 'javascript:alert(1)' }, { type: 'finish' }]) },
+    });
+    document.body.append(el);
+    await el.updateComplete;
+    await el.send('go');
+    await el.updateComplete;
+    const node = $(el, '.wx')!;
+    expect(node.textContent).toBe('Oslo');
+    el.requestUpdate();
+    await el.updateComplete;
+    expect([$(el, '.wx') === node, drawn]).toEqual([true, 1]);
+    expect($(el, '[part~=messages]')!.textContent).toContain('"a": 1'); // no renderer: the default card
+    expect($(el, '[part~=files] img')!.getAttribute('src')).toBe('https://e.test/a.png');
+    expect($(el, '[part~=files]')!.innerHTML).not.toContain('javascript:');
+  });
+});
+
 describe('Code Mode', () => {
   it('shows run_code with its code, the calls it made under it, and the API in Context', async () => {
     const { quickjsSandbox } = await import('../src/quickjs');

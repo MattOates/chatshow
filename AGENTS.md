@@ -41,17 +41,18 @@ element.ts (web)    tui.ts (OpenTUI)    node.ts repl (line by line)
           \              |              /
                      host.ts             ChatHost: state, turns, dialogs as data
                         |
-      loop.ts   mcp.ts   agui.ts   codemode.ts   config.ts   registry.ts ...
+      loop.ts   transport.ts   agui.ts   mcp.ts   codemode.ts   config.ts   registry.ts ...
 ```
 
 | Files | |
 |---|---|
-| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `react.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui`, `chatshow/react` (types only) and the command. `core.ts` is the exports that need no DOM |
+| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `backend.ts`, `react.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui`, `chatshow/backend` (a helper for an app's server route), `chatshow/react` (types only) and the command. `core.ts` is the exports that need no DOM |
 | `host.ts` | `ChatHost`: agents, servers, the conversation, dialogs, what's saved. No rendering |
 | `element.ts`, `panels.ts`, `dialogs.ts`, `content.ts`, `styles.ts`, `theme.ts` | The web view (Lit) |
 | `loop.ts`, `messages.ts`, `model.ts` | The agent loop, message conversion, built-in model settings |
 | `mcp.ts`, `tasks.ts`, `events.ts`, `files.ts`, `skills.ts`, `cards.ts`, `apps.ts`, `auth.ts` | MCP connections, and one file per extension or concern |
 | `config.ts`, `registry.ts`, `servers.ts`, `storage.ts` | Agent config formats, agents offered by servers, the person's server choices, safe localStorage |
+| `transport.ts` | The app's own backend runs the loop, over the AI SDK's `ChatTransport` |
 | `codemode.ts`, `quickjs.ts` | Code Mode, with its browser and Node sandboxes |
 
 ## Commands
@@ -77,4 +78,5 @@ Needs Node 26.4+ (`.nvmrc`) and Chrome. `make` lists every target.
 - **Every behaviour change needs a test**, so nobody has to check it by hand. Use `MockLanguageModelV4` and an in-memory MCP server, as in `test/element.test.ts`; never a real model or key. Use a `*.browser.test.ts` only for what happy-dom can't do (iframes, workers, CSP).
 - **Public API needs a doc comment**: TypeDoc builds the reference from it. Custom events, parts and slots are documented on the `ChatShow` class.
 - **Style:** match the code around it. Strict TypeScript, small functions, comments that say why. `ponytail:` comments mark deliberate shortcuts, naming the limit and what to do when it's reached.
+- **PR titles are [Conventional Commits](https://www.conventionalcommits.org)** (`feat: …`, `fix: …`, `docs: …`). Merging to `main` releases, and the title picks the version: see [CONTRIBUTING.md](CONTRIBUTING.md#make-a-change). Never bump the version or push a version tag.
 - Don't commit `dist/` or `_site/`.

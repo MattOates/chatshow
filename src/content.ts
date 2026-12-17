@@ -39,6 +39,16 @@ export function renderAttachment(a: Attachment) {
     : html`<span>${a.name || a.mediaType}</span>`;
 }
 
+/** A file in a reply: images and audio in place, anything else as a download. */
+export function renderFile(a: Attachment) {
+  // Only these schemes: a `javascript:` URL from a reply must never become a link.
+  const url = a.data ? `data:${a.mediaType};base64,${a.data}` : a.url && /^(https?:|blob:)/i.test(a.url) ? a.url : undefined;
+  if (!url) return html`<span class="chip att" part="attachment">${a.name} <span class="muted">not kept</span></span>`;
+  if (a.mediaType.startsWith('image/')) return html`<a href=${url} download=${a.name} target="_blank" rel="noopener noreferrer"><img alt=${a.name} src=${url} /></a>`;
+  if (a.mediaType.startsWith('audio/')) return html`<audio controls src=${url} aria-label=${a.name}></audio>`;
+  return html`<a class="chip att" part="attachment" href=${url} download=${a.name} target="_blank" rel="noopener noreferrer">${a.name}</a>`;
+}
+
 export function copy(btn: HTMLElement, text: string) {
   navigator.clipboard?.writeText(text).then(() => {
     const was = btn.textContent;

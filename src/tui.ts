@@ -19,7 +19,7 @@ import type { ServerCard } from './cards.js';
 export interface TuiColors { text: string; muted: string; accent: string; user: string; error: string; ok: string; code: string; panel: string }
 const COLORS: TuiColors = { text: '#e8ecf2', muted: '#8b95a5', accent: '#9db0ff', user: '#c9d3e3', error: '#ff6a52', ok: '#7bd88f', code: '#c9d3e3', panel: '#151a22' };
 
-/** The element's properties (`model`, `aguiUrl`, `agent`, `servers`, `fetch`, `toolApproval`, `storageKey`, `placeholder`) plus box layout. */
+/** The element's properties (`model`, `aguiUrl`, `transport`, `chatId`, `initialMessages`, `agent`, `servers`, `fetch`, `toolApproval`, `storageKey`, `placeholder`) plus box layout. */
 export interface ChatRenderableOptions extends HostOptions, Omit<BoxOptions, 'id'> {
   id?: string;
   placeholder?: string;
@@ -76,10 +76,10 @@ export class ChatShowRenderable extends BoxRenderable {
   private onKey = (k: KeyEvent) => this.key(k);
 
   constructor(ctx: RenderContext, o: ChatRenderableOptions) {
-    const { model, aguiUrl, codeMode, agent, servers, fetch, toolApproval, storageKey, placeholder, colors, ...box } = o;
+    const { model, aguiUrl, transport, chatId, initialMessages, codeMode, agent, servers, fetch, toolApproval, storageKey, placeholder, colors, ...box } = o;
     super(ctx, { flexDirection: 'column', width: '100%', height: '100%', ...box });
     const c = (this.c = { ...COLORS, ...colors });
-    this.host = nodeHost({ model, aguiUrl, codeMode, servers, fetch, toolApproval, storageKey });
+    this.host = nodeHost({ model, aguiUrl, transport, chatId, initialMessages, codeMode, servers, fetch, toolApproval, storageKey });
     this.md = SyntaxStyle.fromStyles({
       default: { fg: c.text }, 'markup.heading': { fg: c.accent, bold: true }, 'markup.strong': { bold: true }, 'markup.italic': { italic: true },
       'markup.raw': { fg: c.code }, 'markup.raw.block': { fg: c.code }, 'markup.link.label': { fg: c.accent, underline: true }, 'markup.link.url': { fg: c.muted },
@@ -94,7 +94,7 @@ export class ChatShowRenderable extends BoxRenderable {
     this.header.add(new BoxRenderable(ctx, { flexGrow: 1 }));
     this.header.add(this.serversBtn);
     this.header.add(this.button('Context', () => this.open('context')));
-    this.header.add(this.button('⚙', () => void this.host.openSettings()));
+    if (!transport) this.header.add(this.button('⚙', () => void this.host.openSettings()));
     this.header.add(this.button('＋', () => this.host.clear()));
 
     this.log = new ScrollBoxRenderable(ctx, { flexGrow: 1, flexBasis: 0, minHeight: 0, stickyScroll: true, stickyStart: 'bottom', contentOptions: { gap: 1, paddingTop: 1 } });
@@ -193,7 +193,8 @@ export class ChatShowRenderable extends BoxRenderable {
             const reasoning = i.reasoning ? `Thinking: ${i.reasoning.length > 400 ? `…${i.reasoning.slice(-400)}` : i.reasoning}` : '';
             if (thinking.plainText !== reasoning) thinking.content = reasoning;
             thinking.visible = !!reasoning;
-            if (md.content !== i.text) md.content = i.text;
+            const content = [i.text, ...(i.files ?? []).map((f) => `📎 ${f.name}${f.url ? ` ${f.url}` : ''}`)].filter(Boolean).join('\n\n');
+            if (md.content !== content) md.content = content;
             const live = this.host.busy && i === this.host.items.at(-1);
             if (md.streaming !== live) md.streaming = live;
           },
@@ -224,6 +225,10 @@ export class ChatShowRenderable extends BoxRenderable {
       case 'error': {
         const r = text('', c.error);
         return { r, update: () => { r.content = `! ${i.text}${i === this.host.items.at(-1) && this.host.canRetry ? '  (Ctrl+R retries)' : ''}`; } };
+      }
+      case 'data': {
+        const r = text('', c.muted);
+        return { r, update: () => { r.content = `${i.type.slice(5)}: ${JSON.stringify(i.data)}`; } };
       }
       case 'notice': return { r: text(`— ${i.text} —`, c.muted, TextAttributes.ITALIC), update: () => {} };
     }
@@ -278,7 +283,7 @@ export class ChatShowRenderable extends BoxRenderable {
     if (k.name === 'f2') return take(() => this.open('agents'));
     if (k.name === 'f3') return take(() => this.open('servers'));
     if (k.name === 'f4') return take(() => this.open('context'));
-    if (k.name === 'f5') return take(() => void h.openSettings());
+    if (k.name === 'f5' && !h.transport) return take(() => void h.openSettings());
     if (k.ctrl && k.name === 'n') return take(() => h.clear());
     if (k.ctrl && k.name === 'r' && h.canRetry) return take(() => void h.retry());
     if (k.ctrl && k.name === 'o') return take(() => this.showForm(this.pathForm('Attach a file', (p) => this.attachFile(p))));
@@ -426,6 +431,7 @@ export class ChatShowRenderable extends BoxRenderable {
     return [
       ...(v.code ? [{ name: `Code Mode · the model gets run_code and this API (${v.code.length} chars)`, detail: v.code }] : []),
       ...(v.agui ? [{ name: `AG-UI agent ${v.agui.url} · shared state`, detail: JSON.stringify(v.agui.state ?? {}, null, 2) }] : []),
+      ...(v.backend ? [{ name: 'Your backend runs the chat', detail: `Its own instructions and tools are not shown here. Below is what this app sends it. Chat id ${v.backend.chatId}` }] : []),
       { name: `What the next model call receives ${v.agent ? `for agent “${v.agent}”` : 'with no agent selected'} · ${v.messages} messages`, detail: usage },
       { name: `System prompt · ${v.system.length} characters`, detail: v.sections.length ? undefined : 'None: no agent instructions, server instructions or skills.' },
       ...v.sections.map((s) => ({ name: `    ${s.label} · ${s.text.length} chars`, detail: s.text })),

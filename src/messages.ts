@@ -1,10 +1,10 @@
 // Message content without any rendering: conversions between MCP content blocks, chat attachments and
 // AI SDK message parts. Shared by the web element and the terminal views.
-import type { ModelMessage } from 'ai';
+import type { ModelMessage, ToolResultPart } from 'ai';
 import type { CallToolResult, ContentBlock } from '@modelcontextprotocol/client';
 
 /** A file, pasted/dropped media, or `@` resource, sent to the model as a message part. Tools never see these. */
-export type Attachment = { name: string; mediaType: string; data?: string /* base64 */; text?: string };
+export type Attachment = { name: string; mediaType: string; data?: string /* base64 */; text?: string; /** Where it is, for files in a backend's replies. */ url?: string };
 // ponytail: whole file goes inline as base64; a provider Files API upload path if 20 MB gets hit.
 export const MAX_ATTACHMENT = 20 * 1024 * 1024;
 
@@ -70,3 +70,17 @@ export function dropBig(this: unknown, _k: string, v: any) {
 export const isTextFile = (name: string, type: string) => type.startsWith('text/') || /json|xml|yaml|javascript|csv/.test(type) || TEXT_EXT.test(name);
 /** The kinds models take as files: images, audio, PDF. */
 export const isMediaFile = (type: string) => /^(image|audio)\/|^application\/pdf$/.test(type);
+
+/** MCP tool result → AI SDK tool output (text, images, embedded text resources, structured content). */
+export function toModelOutput(r: CallToolResult): ToolResultPart['output'] {
+  const value: any[] = [];
+  for (const c of r.content ?? []) {
+    if (c.type === 'text') value.push({ type: 'text', text: c.text });
+    else if (c.type === 'image' || c.type === 'audio') value.push({ type: 'file', data: { type: 'data', data: c.data }, mediaType: c.mimeType });
+    else if (c.type === 'resource') value.push({ type: 'text', text: 'text' in c.resource ? String(c.resource.text) : `[binary resource ${c.resource.uri}]` });
+    else if (c.type === 'resource_link') value.push({ type: 'text', text: `[resource ${c.uri}${c.name ? ` "${c.name}"` : ''}]` });
+  }
+  if (r.structuredContent !== undefined && !value.length) value.push({ type: 'text', text: JSON.stringify(r.structuredContent) });
+  if (r.isError) return { type: 'error-text', value: value.map((v) => v.text ?? '').join('\n') || 'Tool error' };
+  return { type: 'content', value };
+}

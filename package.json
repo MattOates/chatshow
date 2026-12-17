@@ -1,6 +1,6 @@
 {
   "name": "chatshow",
-  "version": "0.1.1",
+  "version": "0.0.0-development",
   "description": "A browser for MCP servers: a configurable, themable chat host as a web component, with the same host for the terminal",
   "type": "module",
   "license": "MIT",
@@ -31,6 +31,10 @@
       "types": "./dist/agui.d.ts",
       "default": "./dist/agui.js"
     },
+    "./backend": {
+      "types": "./dist/backend.d.ts",
+      "default": "./dist/backend.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts"
     },
@@ -50,7 +54,7 @@
     "docs": "npx -y -p typescript@6.0 -p typedoc@0.28 typedoc",
     "site": "vite build site && npm run docs",
     "test:unit": "vitest run --project unit",
-    "prepublishOnly": "npm run build"
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
@@ -76,11 +80,13 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "^5.1.2",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
     "happy-dom": "^21.0.4",
     "playwright": "^1.66.0",
     "quickjs-emscripten": "^0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "semantic-release": "^25.0.9",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

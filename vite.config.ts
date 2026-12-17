@@ -5,9 +5,10 @@ import pkg from './package.json' with { type: 'json' };
 const deps = Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies });
 
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(pkg.version) },
   build: {
-    // chatshow: the element + core (browser). node: core + disk, stdio, readline. tui: the OpenTUI component. agui: the AG-UI client (optional). cli: the `chatshow` command.
-    lib: { entry: { chatshow: 'src/index.ts', node: 'src/node.ts', tui: 'src/tui.ts', agui: 'src/agui.ts', cli: 'src/cli.ts' }, formats: ['es'], fileName: (_, name) => `${name}.js` },
+    // chatshow: the element + core (browser). node: core + disk, stdio, readline. tui: the OpenTUI component. agui: the AG-UI client (optional). backend: helpers for the app's server route. cli: the `chatshow` command.
+    lib: { entry: { chatshow: 'src/index.ts', node: 'src/node.ts', tui: 'src/tui.ts', agui: 'src/agui.ts', backend: 'src/backend.ts', cli: 'src/cli.ts' }, formats: ['es'], fileName: (_, name) => `${name}.js` },
     // Dependencies stay external so the host app's bundler dedupes them (ai, zod, the MCP SDK…).
     rollupOptions: { external: (id) => id.startsWith('node:') || deps.some((d) => id === d || id.startsWith(d + '/')) },
   },

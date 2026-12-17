@@ -107,6 +107,7 @@ export function renderContextPanel(v: ContextView, toggleTool: (key: string, on:
     <p class="muted">What the next model call receives ${v.agent ? `for agent “${v.agent}”` : 'with no agent selected'}, plus the conversation so far (${v.messages} messages).</p>
     ${v.agui ? html`<h3>AG-UI agent</h3><p class="small">${v.agui.url} runs the loop. Instructions, app context and skills go to it as context; switched-on tools as frontend tools.</p>
       <details class="section" open><summary>Shared state</summary><pre class="preview">${JSON.stringify(v.agui.state ?? {}, null, 2)}</pre></details>` : nothing}
+    ${v.backend ? html`<h3>Backend</h3><p class="small" part="backend">This app's backend runs the chat. Its own instructions and tools aren't shown here; below is what this page sends it. Chat id <code>${v.backend.chatId}</code></p>` : nothing}
     <h3>Tokens</h3>
     ${v.usage ? html`<p class="small usage">Conversation now about <b>${n(v.usage.context)}</b> tokens.<br />
       Last turn: ${n(v.usage.input)} in${v.usage.cached ? ` (${n(v.usage.cached)} cached)` : ''} · ${n(v.usage.output)} out · ${v.usage.calls} model call${v.usage.calls === 1 ? '' : 's'}</p>`

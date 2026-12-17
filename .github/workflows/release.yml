@@ -1,34 +1,30 @@
-# Pushing a tag like v0.1.0 tests and builds that version, publishes it to npm, then creates its GitHub release with
-# the same package attached. No release without the npm version, so the two never disagree.
-# One-time setup: npmjs.com → chatshow → Settings → Trusted publisher: GitHub Actions, MattOates/chatshow, release.yml.
-# https://docs.npmjs.com/trusted-publishers
+# Every push to main: tests it, then semantic-release works out the version from the commits (release.config.js),
+# publishes it to npm, tags it and creates the GitHub release. Nothing happens if no commit calls for a release.
+# npm signs this workflow in as a trusted publisher, by this file's name, so there's no token:
+# npmjs.com → chatshow → Settings → Trusted publisher. https://docs.npmjs.com/trusted-publishers
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
-  contents: write
-  id-token: write # npm trusted publishing: no token to store
+  contents: write # the tag and the GitHub release
+  id-token: write # npm trusted publishing
+
+concurrency: release # one at a time, never cancelled halfway
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all commits and tags since the last release
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
       - run: npm ci
-      - name: Tag matches package.json
-        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
       - run: make check
-      - run: npm pack
-      - name: Publish to npm (unless an earlier run already did)
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          [ "$(npm view "chatshow@$version" version 2>/dev/null)" = "$version" ] || npm publish "./chatshow-$version.tgz"
-      - run: gh release create "$GITHUB_REF_NAME" chatshow-*.tgz --verify-tag --generate-notes
+      - run: npx semantic-release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}

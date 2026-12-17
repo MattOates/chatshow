@@ -1,3 +1,5 @@
+<!-- Title: a Conventional Commit, such as `feat: …`, `fix: …` or `docs: …`. It decides the next version (see CONTRIBUTING.md). -->
+
 ## What and why
 
 <!-- What changes for people using Chatshow? Link the issue or spec. -->

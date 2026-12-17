@@ -6,7 +6,7 @@ import { basename, extname, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { FetchLike, Transport } from '@modelcontextprotocol/client';
-import type { LanguageModel, ModelMessage } from 'ai';
+import type { ChatTransport, LanguageModel, ModelMessage, UIMessage } from 'ai';
 import { parseAgentFiles, type AgentConfig, type AgentInput, type FileMap, type LoadOptions, type McpServerConfig } from './config.js';
 import { ChatHost, agentName, installReview, type Dialog, type Item } from './host.js';
 import { MAX_ATTACHMENT, isMediaFile, isTextFile, resultText, type Attachment } from './messages.js';
@@ -65,6 +65,9 @@ export function nodeHost(o: HostOptions = {}): ChatHost {
   if (o.toolApproval) h.toolApproval = o.toolApproval;
   if (o.storageKey !== undefined) h.storageKey = o.storageKey;
   if (o.aguiUrl) h.aguiUrl = o.aguiUrl;
+  if (o.transport) h.transport = o.transport;
+  if (o.chatId) h.chatId = o.chatId;
+  if (o.initialMessages) h.initialMessages = o.initialMessages;
   if (o.codeMode) h.codeMode = o.codeMode;
   h.servers = o.servers ?? [];
   return h;
@@ -75,6 +78,12 @@ export interface HostOptions {
   model?: LanguageModel;
   /** A remote AG-UI agent that runs the loop instead of `model` (needs `@ag-ui/client`). */
   aguiUrl?: string;
+  /** Your backend runs the loop instead of `model`: an AI SDK `ChatTransport`, such as `new DefaultChatTransport({ api })`. */
+  transport?: ChatTransport<UIMessage>;
+  /** The conversation's id, sent to your backend. */
+  chatId?: string;
+  /** A conversation to start with, such as one your backend stored. */
+  initialMessages?: UIMessage[];
   /** Code Mode: the model writes code against its tools, run in QuickJS (needs `quickjs-emscripten`). */
   codeMode?: boolean | { timeoutMs?: number };
   /** Agent config, file map or URL. */
@@ -157,6 +166,7 @@ export async function repl(o: ReplOptions): Promise<ModelMessage[]> {
       }
       if (n !== undefined) continue;
       shown.set(i, 1);
+      if (i.kind === 'data') out.write(`\n· ${i.type.slice(5)}: ${JSON.stringify(i.data)}\n`);
       if (i.kind === 'error') out.write(`\n! ${i.text}\n`);
       else if (i.kind === 'notice') out.write(`\n— ${i.text} —\n`);
     }

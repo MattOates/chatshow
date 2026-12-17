@@ -19,7 +19,14 @@ make check    # type-check, test and build
 1. For anything larger than a fix, open an issue first. [AGENTS.md](AGENTS.md) says what belongs in Chatshow and what doesn't: it stays a configurable component, with no agent, prompt or app features of its own.
 2. Read the layout and conventions in [AGENTS.md](AGENTS.md). Coding agents read the same file (Claude Code through `CLAUDE.md`). You're responsible for what your agent writes.
 3. Add a test for the behaviour, and update `docs/` if you changed the public API.
-4. Run `make check` and open a pull request against `main`.
+4. Run `make check` and open a pull request against `main`. Write its title as a [Conventional Commit](https://www.conventionalcommits.org), such as `feat: add a theme token` or `fix(tui): keep the scroll position`: the title decides the next version, and CI checks it. Commits inside the PR can say what you like, but don't start one with `feat:` or `fix:` unless it should count as a release too.
+
+| PR title | Releases |
+|---|---|
+| `feat: …` | A minor version |
+| `fix: …`, `perf: …` | A patch |
+| `feat!: …` (a breaking change) | A minor version until 1.0 |
+| `docs: …`, `test: …`, `ci: …`, `chore: …`, `build: …`, `refactor: …`, `style: …` | Nothing |
 
 ## Try it
 
@@ -44,10 +51,8 @@ make terminal CODE_MODE=1                        # Code Mode
 
 `make site` builds the landing page and the API reference into `_site/`. Every push to `main` publishes them to [GitHub Pages](https://mattoates.github.io/chatshow/).
 
-## Releasing (maintainers)
+## Releases
 
-1. Set the new version with `npm version <version> --no-git-tag-version`, and `VERSION` in `src/version.ts` to match.
-2. Commit that to `main`, then tag it: `git tag v<version> && git push origin v<version>`.
-   The release workflow tests and builds it, publishes it to npm, then creates the GitHub release with the same package attached.
+Merging to `main` is the release. [semantic-release](https://semantic-release.gitbook.io) reads the merged titles since the last version tag, then publishes to npm, tags the commit and writes the GitHub release. There's no version to bump: `package.json` says `0.0.0-development`, and the real version is set while publishing.
 
-Don't run `npm publish` by hand. The workflow signs in to npm as a [trusted publisher](https://docs.npmjs.com/trusted-publishers), so there's no token to keep.
+Maintainers: check the title before you merge. With **Create a merge commit**, leave the message GitHub suggests. With **Squash and merge**, make sure the first line is the PR title. Don't run `npm publish` or push version tags by hand.
