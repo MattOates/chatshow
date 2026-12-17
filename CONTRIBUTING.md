@@ -19,7 +19,7 @@ make check    # type-check, test and build
 1. For anything larger than a fix, open an issue first. [AGENTS.md](AGENTS.md) says what belongs in Chatshow and what doesn't: it stays a configurable component, with no agent, prompt or app features of its own.
 2. Read the layout and conventions in [AGENTS.md](AGENTS.md). Coding agents read the same file (Claude Code through `CLAUDE.md`). You're responsible for what your agent writes.
 3. Add a test for the behaviour, and update `docs/` if you changed the public API.
-4. Run `make check` and open a pull request against `main`. Start its title with a type: the title decides the next version.
+4. Run `make check` and open a pull request against `main`. Write its title as a [Conventional Commit](https://www.conventionalcommits.org), such as `feat: add a theme token` or `fix(tui): keep the scroll position`: the title decides the next version, and CI checks it. Commits inside the PR can say what you like, but don't start one with `feat:` or `fix:` unless it should count as a release too.
 
 | PR title | Releases |
 |---|---|
