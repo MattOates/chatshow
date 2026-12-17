@@ -73,7 +73,7 @@ ${code}
       stopped = true;
       clearTimeout(timer);
       o.signal?.removeEventListener('abort', onAbort);
-      // Calls still running finish into nothing; the context goes when they have.
+      // Defer disposal until pending host calls settle; they may still access QuickJS handles.
       void Promise.allSettled([...pending]).then(() => { try { ctx.dispose(); runtime.dispose(); } catch { /* ponytail: a leaked handle only costs the wasm memory */ } });
     }
   },

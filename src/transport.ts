@@ -1,6 +1,5 @@
-// The app's own backend runs the loop, over the AI SDK's chat protocol (what `useChat` speaks): a
-// `ChatTransport` sends the conversation as `UIMessage`s and streams the reply back. The host shows the
-// backend's tool calls, answers its approval requests, and runs the page's MCP tools when it calls them.
+// AI SDK ChatTransport integration: streams UIMessage replies, handles backend approvals
+// and dispatches frontend tool calls through the host.
 // https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol
 import { convertToModelMessages, generateId, getToolName, isToolUIPart, readUIMessageStream, type ChatTransport, type ModelMessage, type ToolSet, type UIMessage, type UIMessageChunk } from 'ai';
 import type { CallToolResult } from '@modelcontextprotocol/client';
@@ -21,9 +20,9 @@ export interface TransportRunOptions {
   transport: ChatTransport<UIMessage>;
   chatId: string;
   messages: UIMessage[];
-  /** What an unfinished turn got so far: it goes on from there. */
+  /** Partial response used to resume an unfinished turn. */
   replies?: UIMessage[];
-  /** The page closed while the reply streamed: pick that stream up instead of sending again. */
+  /** Resume an interrupted stream without resending the request. */
   resume?: boolean;
   /** The page's tools (MCP, skills). Sent in the request body as `tools`, only when there are any. */
   tools: HostTool[];
@@ -142,7 +141,7 @@ async function receive(source: ReadableStream<UIMessageChunk>, from: UIMessage |
   }
 }
 
-/** The AI SDK's chunk reader, fed by hand so one message can span several connections. */
+/** Feed chunks into one AI SDK reader across connection resumptions. */
 function assemble(from: UIMessage | undefined, update: (m: UIMessage) => void) {
   let input!: ReadableStreamDefaultController<UIMessageChunk>;
   let live = true;
@@ -154,14 +153,14 @@ function assemble(from: UIMessage | undefined, update: (m: UIMessage) => void) {
   done.catch(() => { failed = true; });
   return {
     push: (c: UIMessageChunk) => { if (!failed) input.enqueue(c); },
-    /** Waits for what was pushed; throws what the backend reported. */
+    /** Wait for queued chunks to be processed; propagate backend errors. */
     end: () => { if (!failed) input.close(); return done; },
     drop: () => { live = false; },
     failed: async () => { await new Promise((r) => setTimeout(r)); return failed; },
   };
 }
 
-/** The stream of a reply that's still being made, if the backend keeps it. */
+/** Reconnect to an active reply when the backend supports stream resumption. */
 async function reconnect(o: TransportRunOptions): Promise<ReadableStream<UIMessageChunk> | null> {
   o.onStatus('Reconnecting');
   try {
@@ -215,7 +214,7 @@ async function answer(p: ToolPart, byName: Map<string, HostTool>, o: TransportRu
 }
 const takesMcpResults = (p: ToolPart) => (p.toolMetadata?.chatshow as any)?.results === 'mcp';
 
-/** The steps whose tool calls all have results: what a failed turn can go on from without running those tools again. */
+/** Completed tool steps that can be retained on retry without repeating calls. */
 function finishedSteps(m: UIMessage): UIMessage | undefined {
   const starts = [...m.parts.keys()].filter((i) => m.parts[i].type === 'step-start');
   let end = 0;
@@ -228,7 +227,7 @@ function finishedSteps(m: UIMessage): UIMessage | undefined {
   return end ? { ...m, parts: m.parts.slice(0, end) } : undefined;
 }
 
-/** A finished reply: tool calls left open (by Stop) go, since a model rejects a call without its result. */
+/** Remove unfinished tool calls from a stopped reply; models require a result for each call. */
 export function settled(m: UIMessage): UIMessage | undefined {
   const parts = m.parts.flatMap((p): UIMessage['parts'] => {
     if (isToolUIPart(p)) return hasResult(p) ? [p] : p.state === 'approval-responded' && !p.approval.approved ? [{ ...p, state: 'output-denied' } as ToolPart] : [];

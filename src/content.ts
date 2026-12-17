@@ -17,7 +17,7 @@ export async function readAttachment(f: File): Promise<Attachment> {
   return text ? { name: f.name, mediaType, text: await f.text() } : { name: f.name, mediaType, data: (await dataUrl(f)).split(',')[1] };
 }
 
-// Our own DOMPurify instance, so the hook below never touches the host page's.
+// A separate DOMPurify instance isolates these hooks from the embedding page.
 let purify: ReturnType<typeof DOMPurify> | undefined;
 export const md = (s: string) => {
   if (!purify) {

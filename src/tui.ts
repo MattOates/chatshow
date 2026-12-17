@@ -1,9 +1,7 @@
 /// <reference types="node" />
-// <chat-show> for the terminal: an OpenTUI renderable over the same ChatHost as the web element, with
-// the same parts: agent menu, Servers panel (cards, tools, events, offered agents), Context panel, model
-// settings, `/` prompts and `@` resources, attachments, edit and retry, and the same dialogs. Drop it into
-// any OpenTUI layout; it fills the box it's given. Keys: F2 agent, F3 servers, F4 context, F5 model,
-// Ctrl+O attach, Ctrl+N new chat, ↑ edit last, Ctrl+R retry, Esc stop/close. The header is clickable too.
+// OpenTUI view of ChatHost; fills its parent layout box.
+// Keys: F2 agent, F3 servers, F4 context, F5 model, Ctrl+O attach, Ctrl+N new chat,
+// ↑ edit last, Ctrl+R retry, Esc stop/close. Header controls also accept clicks.
 import {
   BoxRenderable, InputRenderable, InputRenderableEvents, MarkdownRenderable, ScrollBoxRenderable, SelectRenderable, SelectRenderableEvents,
   SyntaxStyle, TextAttributes, TextRenderable, type BoxOptions, type KeyEvent, type RenderContext, type Renderable,
@@ -118,7 +116,6 @@ export class ChatShowRenderable extends BoxRenderable {
     this.sync();
   }
 
-  // The element's methods.
   /** Send a message as if typed, with optional attachments. Resolves when the turn ends. */
   send(text: string, extra?: Parameters<ChatHost['send']>[1]) { return this.host.send(text, extra); }
   stop() { this.host.stop(); }

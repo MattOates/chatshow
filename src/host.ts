@@ -1,6 +1,5 @@
-// The chat host without a view: agents, MCP servers (cards, events, tasks, skills, uploads), the
-// conversation and its turns, dialogs as plain data, and what's kept on the device. The web element and
-// the terminal component are views over this; they render its state and call its methods, so they match.
+// Shared state and behaviour for the web and terminal views: agents, MCP connections,
+// conversation turns, queued dialogs and persistence.
 import { generateId, type ChatTransport, type LanguageModel, type ModelMessage, type UIMessage } from 'ai';
 import type {
   CallToolResult, ContentBlock, ElicitRequestParams, ElicitResult, FetchLike, Prompt, Resource, Transport,
@@ -248,7 +247,7 @@ export class ChatHost extends EventTarget {
       for (const message of messages) {
         const at = history.length;
         if (message === messages.at(-1)) {
-          // Stored while its reply was still coming, or waiting for the person: the turn goes on.
+          // Resume saved turns that were streaming or waiting for user input.
           const waiting = message.role === 'assistant' && isOpen(message);
           if (waiting || message.role === 'user') ui.turn = { replies: waiting ? [message] : [], from: items.length + (waiting ? 0 : 1), open: true };
           if (waiting) { items.push(...shownParts(message).map((p) => p.item)); break; }
@@ -292,7 +291,7 @@ export class ChatHost extends EventTarget {
     }
   }
 
-  /** The history changed other than by growing: its `UIMessage`s are made again when next needed. */
+  /** Invalidate cached `UIMessage`s after a non-append change to history. */
   private resetUi(id = this.ui.id) { this.ui = { id, entries: [], covered: 0 }; }
 
   /** Change the embedder's agent. */
@@ -773,11 +772,9 @@ export class ChatHost extends EventTarget {
       const ctx = this.context();
       let tools = ctx.tools.filter((t) => t.on).map((t) => t.tool);
       if (this.codeOptions) tools = [this.codeTool(tools, this.codeOptions, onEvent, () => codeCall)];
-      // Providers like Anthropic bind replayed thinking to the exact system prompt and tools it was made under,
-      // and reject it once either changes (agent switch, server/tool toggles, app context, skills). When they
-      // change, drop earlier reasoning for good; the history stays append-only from here.
-      // ponytail: app context lives in the system prompt, so every app update costs the earlier reasoning;
-      // send it as appended messages instead if that loss matters.
+      // Providers such as Anthropic reject replayed reasoning when the system prompt or tools change.
+      // Discard that reasoning before the next model call.
+      // ponytail: app context updates also invalidate reasoning; append context as messages if retention is needed.
       if (model === 'agui') return await this.runRemote(ctx, tools, onEvent);
       if (model === 'transport') return await this.runBackend(ctx, tools, onEvent);
       const key = JSON.stringify([ctx.system, tools.map((t) => [t.name, t.description, t.inputSchema])]);
@@ -833,7 +830,7 @@ export class ChatHost extends EventTarget {
     const signal = this.abort!.signal;
     const turn: NonNullable<UiThread['turn']> = ui.turn = { replies: left?.replies ?? [], from: left?.from ?? this.items.length, open: true };
     const shown = this.matchShown(turn);
-    this.save(); // so a reload can go on from here
+    this.save(); // Persist the turn checkpoint for reload recovery.
     try {
       const replies = await runTransport({
         transport: this.transport!, chatId: ui.id, messages, replies: turn.replies, resume: left?.open, tools, system: ctx.system,
@@ -855,7 +852,7 @@ export class ChatHost extends EventTarget {
     if (this.ui === ui) this.emitMessage();
   }
 
-  /** Items an unfinished turn already has on screen, by part. Text that will be written again goes. */
+  /** Match saved reply parts to visible items and remove unmatched output before resuming. */
   private matchShown(turn: NonNullable<UiThread['turn']>) {
     const shown = new Map<string, Item>();
     const old = new Set(this.items.slice(turn.from));
@@ -990,7 +987,7 @@ export class ChatHost extends EventTarget {
   private hostTools(conns: McpConnection[], skills: SkillEntry[]): HostTool[] {
     const approveSkill = (sk: SkillEntry) => this.confirm({ title: `Load skill "${sk.name}"?`, text: sk.description, note: `Source: ${sk.source}` });
     const tools = [...conns.flatMap((c) => mcpHostTools(c, this.files)), ...skillTools(skills, approveSkill, this.skillApprovals)];
-    // Sub-agents run here, on a model here. A front end for a backend usually has none, and mustn't ask people for a key.
+    // Delegation requires a local model; backend-only hosts must not prompt for a provider key.
     if (this.transport && !this.remote && !this.model) return tools;
     for (const sub of this.config?.subAgents ?? []) {
       const names = sub.mcpServers.map((x) => x.name);
