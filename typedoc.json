@@ -5,7 +5,8 @@
     "src/index.ts",
     "src/node.ts",
     "src/tui.ts",
-    "src/agui.ts"
+    "src/agui.ts",
+    "src/backend.ts"
   ],
   "tsconfig": "tsconfig.build.json",
   "readme": "README.md",

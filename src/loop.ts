@@ -1,6 +1,7 @@
 import { jsonSchema, streamText, type LanguageModel, type LanguageModelUsage, type ModelMessage, type ToolResultPart } from 'ai';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { CallOptions, McpConnection } from './mcp.js';
+import { toModelOutput } from './messages.js';
 import { bindFiles, fileParams, modelSchema, type FileBinder } from './files.js';
 
 /** Anything the model can call: an MCP tool, a skill loader, a sub-agent. */
@@ -12,6 +13,8 @@ export interface HostTool {
   /** Set for MCP tools: used to render MCP App UIs. */
   server?: McpConnection;
   mcpTool?: Tool;
+  /** The MCP App of a tool that runs on the app's backend (AI SDK `toolMetadata.app`). */
+  app?: { resourceUri: string };
 }
 
 export type LoopEvent =
@@ -96,20 +99,6 @@ export async function runAgent(o: RunOptions): Promise<ModelMessage[]> {
 }
 
 export const errorResult = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] });
-
-/** MCP tool result → AI SDK tool output (text, images, embedded text resources, structured content). */
-export function toModelOutput(r: CallToolResult): ToolResultPart['output'] {
-  const value: any[] = [];
-  for (const c of r.content ?? []) {
-    if (c.type === 'text') value.push({ type: 'text', text: c.text });
-    else if (c.type === 'image' || c.type === 'audio') value.push({ type: 'file', data: { type: 'data', data: c.data }, mediaType: c.mimeType });
-    else if (c.type === 'resource') value.push({ type: 'text', text: 'text' in c.resource ? String(c.resource.text) : `[binary resource ${c.resource.uri}]` });
-    else if (c.type === 'resource_link') value.push({ type: 'text', text: `[resource ${c.uri}${c.name ? ` "${c.name}"` : ''}]` });
-  }
-  if (r.structuredContent !== undefined && !value.length) value.push({ type: 'text', text: JSON.stringify(r.structuredContent) });
-  if (r.isError) return { type: 'error-text', value: value.map((v) => v.text ?? '').join('\n') || 'Tool error' };
-  return { type: 'content', value };
-}
 
 /** MCP tools of a connection as host tools. Tools marked app-only (`_meta.ui.visibility: ['app']`) are hidden from the model. */
 export function mcpHostTools(conn: McpConnection, files?: FileBinder): HostTool[] {

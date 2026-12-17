@@ -21,7 +21,7 @@ import type { FileBinder } from './files.js';
 import { describeChanges, FOLDER, installAgent, installedAgents, installedConfig, offerStatus, uninstallAgent, versionOf, type AgentOffer, type InstalledAgent, type OfferStatus } from './registry.js';
 import type { ConnStatus } from './mcp.js';
 import type { AguiThread, Interrupt, ResumeResponse } from './agui.js';
-import { runTransport, shownFiles, shownParts, toModelMessages, toUiMessages, type UiThread } from './transport.js';
+import { isOpen, runTransport, settled, shownFiles, shownParts, toModelMessages, toUiMessages, type UiThread } from './transport.js';
 import { codeApi, codeTool, iframeSandbox, type CodeModeOptions, type Sandbox } from './codemode.js';
 
 export const agentName = (c: AgentConfig) => c.name || 'Untitled agent';
@@ -35,8 +35,10 @@ export const STATUS: Record<ConnStatus, string> = {
 /** One entry in the conversation as people see it (the model sees `messages`). */
 export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; /** Index of its message in `messages`. */ at?: number }
-  | { kind: 'assistant'; text: string; reasoning: string }
+  | { kind: 'assistant'; text: string; reasoning: string; /** Files the reply came with. */ files?: Attachment[] }
   | { kind: 'tool'; id: string; tool: HostTool; from?: string; args: Record<string, unknown>; result?: CallToolResult; progress?: { value: number; total?: number; message?: string }; task?: TaskView; background?: boolean; /** The `run_code` call this call came from (Code Mode). */ parent?: string; resultPromise?: Promise<CallToolResult>; settle?: (r: CallToolResult) => void }
+  /** A custom `data-*` part of a backend's reply. The same `id` again updates it. */
+  | { kind: 'data'; type: string; id?: string; data: unknown }
   | { kind: 'error'; text: string }
   | { kind: 'notice'; text: string };
 
@@ -105,12 +107,15 @@ export interface TurnUsage {
   context: number;
 }
 
+/** Why a turn was aborted: the view left the page, rather than the person pressing Stop. */
+const GONE = new DOMException('The chat was closed', 'AbortError');
+
 type Backend = LanguageModel | 'agui' | 'transport';
 
 /** A `/` prompt or `@` resource suggestion for the composer. `pick` acts and returns the composer's new text. */
 export interface MenuEntry { label: string; detail?: string; pick(): string }
 
-/** Events: `change` (any state; re-render), `message` (`detail`: messages, uiMessages, chatId), `error` (`detail.error`), `log` (`detail`: server, level, data), `state` (`detail.state`, an AG-UI agent's shared state). */
+/** Events: `change` (any state; re-render), `message` (`detail`: messages, uiMessages, chatId), `error` (`detail.error`), `log` (`detail`: server, level, data), `data` (`detail`: type, id, data, transient; a backend's custom parts), `state` (`detail.state`, an AG-UI agent's shared state). */
 export class ChatHost extends EventTarget {
   /** Any AI SDK LanguageModel. Without one, the person picks a provider and key in the settings dialog. */
   model?: LanguageModel;
@@ -205,6 +210,7 @@ export class ChatHost extends EventTarget {
     await this.setAgent(agent);
     // Interrupts left open when the page closed are asked again (expired ones are cancelled).
     if (this.thread?.interrupts.length && this.remote) void this.run('agui');
+    void this.resumeTurn();
   }
 
   /** The AG-UI agent in use, if any: the active agent's `agui`, else `aguiUrl`. */
@@ -231,6 +237,7 @@ export class ChatHost extends EventTarget {
     await this.load(messages);
     this.save();
     this.changed();
+    void this.resumeTurn();
   }
 
   private async load(messages: UIMessage[]) {
@@ -240,9 +247,15 @@ export class ChatHost extends EventTarget {
     try {
       for (const message of messages) {
         const at = history.length;
+        if (message === messages.at(-1)) {
+          // Stored while its reply was still coming, or waiting for the person: the turn goes on.
+          const waiting = message.role === 'assistant' && isOpen(message);
+          if (waiting || message.role === 'user') ui.turn = { replies: waiting ? [message] : [], from: items.length + (waiting ? 0 : 1), open: true };
+          if (waiting) { items.push(...shownParts(message).map((p) => p.item)); break; }
+        }
         ui.entries.push({ at, message });
         history.push(...await toModelMessages(message));
-        if (message.role === 'assistant') items.push(...shownParts(message).map((p): Item => ('id' in p ? { kind: 'tool', ...p } : { kind: 'assistant', ...p })));
+        if (message.role === 'assistant') items.push(...shownParts(message).map((p) => p.item));
         else if (message.role === 'user') {
           const files = shownFiles(message);
           items.push({ kind: 'user', text: message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''), attachments: files.length ? files : undefined, at });
@@ -252,6 +265,31 @@ export class ChatHost extends EventTarget {
     if (this.ui.id !== ui.id) return; // another chat was opened meanwhile
     ui.covered = history.length;
     [this.ui, this.messages, this.items] = [ui, history, items];
+  }
+
+  /** Go on with a turn that was cut short by a reload, or that the backend stored unfinished. */
+  private async resumeTurn() {
+    const ui = this.ui;
+    await this.running;
+    if (this.ui === ui && ui.turn?.open && this.transport && !this.remote && !this.busy) await this.run('transport');
+  }
+
+  /** The person moved on from a failed turn: what it finished stays in the history. */
+  private async keepTurn() {
+    const ui = this.ui;
+    const replies = ui.turn?.replies.flatMap((m) => settled(m) ?? []) ?? [];
+    ui.turn = undefined;
+    await this.append(ui, replies);
+  }
+
+  private async append(ui: UiThread, replies: UIMessage[]) {
+    for (const message of replies) {
+      const added = await toModelMessages(message);
+      if (this.ui !== ui) return;
+      ui.entries.push({ at: this.messages.length, message });
+      this.messages = [...this.messages, ...added];
+      ui.covered = this.messages.length;
+    }
   }
 
   /** The history changed other than by growing: its `UIMessage`s are made again when next needed. */
@@ -267,7 +305,7 @@ export class ChatHost extends EventTarget {
 
   /** Closes every connection and subscription. */
   dispose() {
-    this.abort?.abort();
+    this.abort?.abort(GONE);
     this.subs.forEach((x) => x.stop());
     this.subs.clear();
     this.conns.forEach((c) => c.close());
@@ -277,9 +315,9 @@ export class ChatHost extends EventTarget {
   }
 
   /** Reconnect after `dispose` (the element moved in the DOM). */
-  reconnect() { this.started = true; return this.syncConnections(); }
+  async reconnect() { this.started = true; await this.syncConnections(); void this.resumeTurn(); }
 
-  private emit(type: 'message' | 'error' | 'log' | 'state', detail: unknown) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+  private emit(type: 'message' | 'error' | 'log' | 'state' | 'data', detail: unknown) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   private changed() {
     this.syncEvents();
     this.dispatchEvent(new Event('change'));
@@ -591,6 +629,7 @@ export class ChatHost extends EventTarget {
     if (this.busy || (!text.trim() && !files.length)) return;
     const backend = await this.backend();
     if (!backend) return;
+    await this.keepTurn();
     this.pushUser(text, files);
     await this.run(backend);
   }
@@ -633,7 +672,7 @@ export class ChatHost extends EventTarget {
   private save() {
     if (!this.storageKey) return;
     const items = this.items.map((i) => i.kind !== 'tool' ? i
-      : { kind: 'tool', id: i.id, tool: { name: i.tool.mcpTool?.title ?? i.tool.mcpTool?.name ?? i.tool.name }, from: i.tool.server?.name ?? i.from, args: i.args, parent: i.parent,
+      : { kind: 'tool', id: i.id, tool: { name: i.tool.mcpTool?.title ?? i.tool.mcpTool?.name ?? i.tool.name, app: i.tool.app }, from: i.tool.server?.name ?? i.from, args: i.args, parent: i.parent,
           result: i.result ?? { content: [{ type: 'text', text: 'Interrupted' }], isError: true } });
     // ponytail: if quota runs out the conversation just isn't saved; IndexedDB if conversations outgrow localStorage.
     write(`${this.storageKey}:conversation`, { messages: this.messages, items, promptKey: this.promptKey, usage: this.usage, thread: this.thread, ui: this.ui }, dropBig);
@@ -662,7 +701,7 @@ export class ChatHost extends EventTarget {
     const removed = this.items.slice(idx);
     const at = it.at;
     this.messages = this.messages.slice(0, at);
-    this.ui = { ...this.ui, entries: this.ui.entries.filter((e) => e.at < at), covered: Math.min(this.ui.covered, at) };
+    this.ui = { ...this.ui, entries: this.ui.entries.filter((e) => e.at < at), covered: Math.min(this.ui.covered, at), turn: undefined };
     this.items = this.items.slice(0, idx);
     this.attached = [...(it.attachments ?? [])];
     this.save();
@@ -682,7 +721,10 @@ export class ChatHost extends EventTarget {
     await this.run(backend);
   }
 
-  private async run(model: Backend) {
+  private run(model: Backend) { return (this.running = this.runTurn(model)); }
+  private running?: Promise<void>;
+
+  private async runTurn(model: Backend) {
     this.busy = true;
     this.abort = new AbortController();
     this.changed();
@@ -701,6 +743,7 @@ export class ChatHost extends EventTarget {
         if (!current) { current = { kind: 'assistant', text: '', reasoning: '' }; this.items = [...this.items, current]; }
         if (e.type === 'text') current.text += e.text; else current.reasoning += e.text;
       } else if (e.type === 'tool-call') {
+        if (model === 'transport') return; // its card comes with the reply
         current = undefined;
         let settle!: (r: CallToolResult) => void;
         const resultPromise = new Promise<CallToolResult>((r) => (settle = r));
@@ -786,21 +829,70 @@ export class ChatHost extends EventTarget {
   private async runBackend(ctx: ContextView, tools: HostTool[], onEvent: (e: LoopEvent) => void) {
     const messages = this.uiMessages;
     const ui = this.ui;
-    const reply = await runTransport({
-      transport: this.transport!, chatId: ui.id, messages, tools, system: ctx.system, maxSteps: this.config?.maxSteps, signal: this.abort!.signal,
-      onEvent, approve: (t, a) => this.approveTool(t, a),
-      confirm: (tool, args, reason) => this.confirm({ title: `Run ${tool}?`, text: reason, note: 'Runs on the backend', preview: JSON.stringify(args, null, 2) }),
-      onData: ({ type, id, data }) => this.emit('log', { server: 'backend', level: 'debug', data: { type, id, data } }),
-      onNotice: (text) => this.note(text),
-    });
-    const added = reply && await toModelMessages(reply);
-    if (this.ui !== ui) return; // cleared, or another chat opened, while it ran
-    if (reply && added) {
-      ui.entries.push({ at: this.messages.length, message: reply });
-      this.messages = [...this.messages, ...added];
-      ui.covered = this.messages.length;
+    const left = ui.turn;
+    const signal = this.abort!.signal;
+    const turn: NonNullable<UiThread['turn']> = ui.turn = { replies: left?.replies ?? [], from: left?.from ?? this.items.length, open: true };
+    const shown = this.matchShown(turn);
+    this.save(); // so a reload can go on from here
+    try {
+      const replies = await runTransport({
+        transport: this.transport!, chatId: ui.id, messages, replies: turn.replies, resume: left?.open, tools, system: ctx.system,
+        maxSteps: this.config?.maxSteps, signal, onEvent,
+        onReply: (r) => { if (this.ui === ui) this.showReply(r, tools, shown); },
+        onSave: (r) => { turn.replies = [...r]; if (this.ui === ui) this.save(); },
+        approve: (t, a, again) => (again ? this.confirm({ title: `Run ${t.name}?`, note: 'The page closed while this was open, so it may have run already', preview: JSON.stringify(a, null, 2) }) : this.approveTool(t, a)),
+        confirm: (tool, args, reason) => this.confirm({ title: `Run ${tool}?`, text: reason, note: 'Runs on the backend', preview: JSON.stringify(args, null, 2) }),
+        onData: ({ type, id, data, transient }) => this.emit('data', { type, id, data, transient: !!transient }),
+        onStatus: (text) => { this.status = text; this.changed(); },
+      });
+      if (this.ui !== ui || signal.reason === GONE) return; // another chat, or the chat left the page: that turn can go on later
+      ui.turn = undefined;
+      await this.append(ui, replies);
+    } catch (e) {
+      turn.open = false; // Retry goes on from `turn.replies`
+      throw e;
     }
-    this.emitMessage();
+    if (this.ui === ui) this.emitMessage();
+  }
+
+  /** Items an unfinished turn already has on screen, by part. Text that will be written again goes. */
+  private matchShown(turn: NonNullable<UiThread['turn']>) {
+    const shown = new Map<string, Item>();
+    const old = new Set(this.items.slice(turn.from));
+    const same = (a: Item, b: Item) => a.kind === b.kind && (a.kind === 'tool' ? a.id === (b as typeof a).id : JSON.stringify(a) === JSON.stringify(b));
+    turn.replies.forEach((m, n) => {
+      for (const { key, item } of shownParts(m)) {
+        const was = [...old].find((x) => same(x, item));
+        if (was) { shown.set(`${n}:${key}`, was); old.delete(was); }
+      }
+    });
+    this.items = this.items.filter((i) => !old.has(i) || i.kind === 'user' || i.kind === 'notice' || (i.kind === 'tool' && (i.parent || i.id.startsWith('resume-'))));
+    return shown;
+  }
+
+  /** Brings the conversation's items in line with the reply: new parts are added, changed ones updated, dropped ones removed. */
+  private showReply(replies: UIMessage[], tools: HostTool[], shown: Map<string, Item>) {
+    const keys = new Set<string>();
+    const added: Item[] = [];
+    replies.forEach((m, n) => {
+      for (const { key: k, item } of shownParts(m, tools)) {
+        const key = `${n}:${k}`;
+        keys.add(key);
+        const was = shown.get(key);
+        if (!was) {
+          if (item.kind === 'tool' && !item.result) item.resultPromise = new Promise((r) => { item.settle = r; });
+          shown.set(key, item);
+          added.push(item);
+        } else if (was.kind === 'tool' && item.kind === 'tool') {
+          was.args = item.args;
+          // A page tool's own result is already there, with more in it than went to the backend.
+          if (item.result && !was.result && !was.background) { was.result = item.result; was.settle?.(item.result); }
+        } else Object.assign(was, item);
+      }
+    });
+    const gone = new Set([...shown].filter(([k]) => !keys.has(k)).map(([k, i]) => (shown.delete(k), i)));
+    this.items = [...(gone.size ? this.items.filter((i) => !gone.has(i)) : this.items), ...added];
+    this.changed();
   }
 
   private emitMessage() { this.emit('message', { messages: this.messages, uiMessages: this.uiMessages, chatId: this.chatId }); }
@@ -875,6 +967,7 @@ export class ChatHost extends EventTarget {
     if (this.busy || !this.notes.length) return;
     const model = await this.backend();
     if (!model || this.busy) return;
+    await this.keepTurn();
     const notes = this.notes.splice(0);
     const content = notes.flatMap(({ label, result }) => userContent(label, resultAttachments(result)));
     this.messages = [...this.messages, { role: 'user', content }];
@@ -897,6 +990,8 @@ export class ChatHost extends EventTarget {
   private hostTools(conns: McpConnection[], skills: SkillEntry[]): HostTool[] {
     const approveSkill = (sk: SkillEntry) => this.confirm({ title: `Load skill "${sk.name}"?`, text: sk.description, note: `Source: ${sk.source}` });
     const tools = [...conns.flatMap((c) => mcpHostTools(c, this.files)), ...skillTools(skills, approveSkill, this.skillApprovals)];
+    // Sub-agents run here, on a model here. A front end for a backend usually has none, and mustn't ask people for a key.
+    if (this.transport && !this.remote && !this.model) return tools;
     for (const sub of this.config?.subAgents ?? []) {
       const names = sub.mcpServers.map((x) => x.name);
       const subTools = conns.filter((c) => !names.length || names.includes(c.name)).flatMap((c) => mcpHostTools(c, this.files));
@@ -1013,6 +1108,7 @@ export class ChatHost extends EventTarget {
     const model = await this.backend();
     if (!model) return;
     try {
+      await this.keepTurn();
       const r = await c.client!.getPrompt({ name: p.name, arguments: args });
       for (const m of r.messages) {
         const b = m.content as ContentBlock;

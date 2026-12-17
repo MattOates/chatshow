@@ -31,6 +31,10 @@
       "types": "./dist/agui.d.ts",
       "default": "./dist/agui.js"
     },
+    "./backend": {
+      "types": "./dist/backend.d.ts",
+      "default": "./dist/backend.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts"
     },

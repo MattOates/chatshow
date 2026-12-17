@@ -27,6 +27,8 @@
 | `transport` | An AI SDK `ChatTransport`: your backend runs the loop instead of `model`. See [Your own backend](backend.md). |
 | `chat-id` / `chatId` | The conversation's id, sent to your backend. Changing it opens that chat. |
 | `initialMessages` | A conversation to start with, as AI SDK `UIMessage`s. |
+| `renderData` | Draws your backend's custom `data-*` parts: `(part) => string, node or Lit template`. |
+| `mcpApps` | `{ loadResource, callTool? }`: where the MCP Apps of your backend's own tools come from. |
 | `storage-key` | Prefix for this chat's saved state (default `chatshow`). Give each chat on a page its own; `""` saves nothing. See [Storage](#storage). |
 | `placeholder` | Input placeholder text. |
 
@@ -39,7 +41,8 @@
 Typed on `HTMLElementEventMap`, so `el.addEventListener('chatshow-message', e => e.detail.messages)` type-checks. All bubble and cross shadow roots, so you can listen on an ancestor:
 - `chatshow-message`: a turn finished; `detail.messages` is the whole conversation as AI SDK `ModelMessage`s, `detail.uiMessages` as `UIMessage`s, and `detail.chatId` its id.
 - `chatshow-error`: something failed; `detail.error`. It's also shown in the chat.
-- `chatshow-log`: host diagnostics (connection and event errors, AG-UI custom and raw events, a backend's `data-*` parts); `detail: { server, level, data }`.
+- `chatshow-log`: host diagnostics (connection and event errors, AG-UI custom and raw events); `detail: { server, level, data }`.
+- `chatshow-data`: a custom `data-*` part arrived from your backend; `detail: { type, id, data, transient }`.
 - `chatshow-state`: an AG-UI agent's shared state changed; `detail.state`.
 
 ## Embedding

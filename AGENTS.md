@@ -46,7 +46,7 @@ element.ts (web)    tui.ts (OpenTUI)    node.ts repl (line by line)
 
 | Files | |
 |---|---|
-| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `react.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui`, `chatshow/react` (types only) and the command. `core.ts` is the exports that need no DOM |
+| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `backend.ts`, `react.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui`, `chatshow/backend` (a helper for an app's server route), `chatshow/react` (types only) and the command. `core.ts` is the exports that need no DOM |
 | `host.ts` | `ChatHost`: agents, servers, the conversation, dialogs, what's saved. No rendering |
 | `element.ts`, `panels.ts`, `dialogs.ts`, `content.ts`, `styles.ts`, `theme.ts` | The web view (Lit) |
 | `loop.ts`, `messages.ts`, `model.ts` | The agent loop, message conversion, built-in model settings |

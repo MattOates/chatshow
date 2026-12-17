@@ -8,21 +8,25 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { InMemoryTransport } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 import { ChatHost } from '../src/host';
+import { emptyAgent } from '../src/config';
+import { pageTools } from '../src/backend';
 
 const usage: any = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
 const turn = (...parts: any[]): any => ({ stream: convertArrayToReadableStream([{ type: 'stream-start', warnings: [] }, ...parts, { type: 'finish', finishReason: { unified: parts.some((p) => p.type === 'tool-call') ? 'tool-calls' : 'stop', raw: undefined }, usage }]) });
 const say = (text: string) => turn({ type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: text }, { type: 'text-end', id: 't' });
 const call = (id: string, toolName: string, input: object) => ({ type: 'tool-call', toolCallId: id, toolName, input: JSON.stringify(input) });
 
+/** Registering the page's tools without `chatshow/backend`. */
+const byHand = (tools: any): ToolSet => Object.fromEntries(Object.entries<any>(tools ?? {}).map(([name, t]) => [name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })]));
+
 /** The route from docs/backend.md: the backend's tools, plus the ones the page offers. */
-function backend(doStream: any[], own: ToolSet = {}, toolApproval?: any) {
+function backend(doStream: any[], own: ToolSet = {}, toolApproval?: any, pageToolsOf: (t: any) => ToolSet = byHand) {
   const model = new MockLanguageModelV4({ doStream });
   const bodies: any[] = [];
   const fetch = async (_url: any, init?: any) => {
     const { messages, tools, system, ...rest } = JSON.parse(init.body);
     bodies.push({ messages, tools, system, ...rest });
-    const page = Object.fromEntries(Object.entries<any>(tools ?? {}).map(([name, t]) => [name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })]));
-    const all = { ...page, ...own };
+    const all = { ...pageToolsOf(tools), ...own };
     const result = streamText({ model, messages: await convertToModelMessages(messages, { tools: all }), tools: all, toolApproval, stopWhen: isStepCount(5), abortSignal: init.signal });
     return result.toUIMessageStreamResponse({ originalMessages: messages, generateMessageId: () => `srv-${bodies.length}`, onError: (e) => `Backend says: ${(e as Error).message}` });
   };
@@ -172,15 +176,146 @@ it('keeps what was said when stopped, without the unanswered tool call', async (
   expect(host.uiMessages.at(-1)).toMatchObject({ role: 'assistant', parts: [{ type: 'text', text: 'Half', state: 'done' }] });
 });
 
-it('passes custom data parts on as log events, and shows sources', async () => {
-  const b = backend([]);
-  await start(b);
-  host.transport = { reconnectToStream: async () => null, sendMessages: async () => convertArrayToReadableStream<any>([
-    { type: 'start' }, { type: 'data-progress', data: { pct: 5 } }, { type: 'source-url', sourceId: 's', url: 'https://e.test/a', title: 'A' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'ok' }, { type: 'text-end', id: '1' }, { type: 'finish' },
-  ]) };
-  const logs: any[] = [];
-  host.addEventListener('log', (e) => logs.push((e as CustomEvent).detail));
+// ── When things go wrong ─────────────────────────────────────────────────────
+
+/** A stream of chunks that ends by dropping the connection, like a lost network. */
+const dropped = (...chunks: any[]) => { let i = 0; return new ReadableStream<any>({ pull(c) { if (i < chunks.length) c.enqueue(chunks[i++]); else c.error(new TypeError('network error')); } }); };
+const whole = (...chunks: any[]) => convertArrayToReadableStream<any>(chunks);
+const words = (id: string, ...deltas: string[]) => [{ type: 'text-start', id }, ...deltas.map((delta) => ({ type: 'text-delta', id, delta }))];
+const notFound = () => Promise.reject(Object.assign(new Error('Not found'), { statusCode: 404 }));
+const script = (sends: ReadableStream<any>[], reconnects: (() => Promise<any>)[] = [], extra = {}) => {
+  const sent: any[] = [];
+  let asked = 0;
+  return { sent, asked: () => asked, transport: {
+    sendMessages: async (o: any) => { sent.push(structuredClone(o.messages)); return sends.shift()!; },
+    reconnectToStream: async () => { asked++; return (reconnects.shift() ?? (async () => null))(); }, ...extra,
+  } };
+};
+
+it('picks a dropped reply up again: a replay replaces the text, a continuation adds to it', async () => {
+  const s = script(
+    [dropped({ type: 'start', messageId: 'a' }, { type: 'start-step' }, ...words('1', 'Once upon'))],
+    [async () => whole({ type: 'start', messageId: 'a' }, { type: 'start-step' }, ...words('1', 'Once upon', ' a time'), { type: 'text-end', id: '1' }, { type: 'finish' })],
+  );
+  await start({ transport: s.transport } as any);
+  await host.send('story');
+  expect([errors(), text(), s.sent.length]).toEqual([[], 'Once upon a time', 1]);
+  expect(host.uiMessages.at(-1)!.parts.filter((p) => p.type === 'text')).toHaveLength(1);
+
+  const c = script([dropped({ type: 'start', messageId: 'b' }, ...words('1', 'One'))], [async () => whole({ type: 'text-delta', id: '1', delta: ' two' }, { type: 'text-end', id: '1' }, { type: 'finish' })], { resumeStreamIsReplay: false });
+  host.clear();
+  host.transport = c.transport;
+  await host.send('count');
+  expect([errors(), text()]).toEqual([[], 'One two']);
+});
+
+it('without resume support, Retry goes on after the page tool instead of running it again', async () => {
+  let runs = 0;
+  const s = script([
+    whole({ type: 'start', messageId: 'a' }, { type: 'start-step' }, { type: 'tool-input-available', toolCallId: 'p', toolName: 'mem__weather', input: { city: 'Oslo' } }, { type: 'finish-step' }, { type: 'finish' }),
+    dropped({ type: 'start', messageId: 'a' }, { type: 'start-step' }, ...words('2', 'It is su')),
+    whole({ type: 'start', messageId: 'a' }, { type: 'start-step' }, ...words('3', 'It is sunny'), { type: 'text-end', id: '3' }, { type: 'finish' }),
+  ], [notFound]);
+  await start({ transport: s.transport } as any, { page: true, approval: 'never' });
+  host.addEventListener('change', () => { runs = Math.max(runs, cards().length); });
+  await host.send('weather?');
+  expect(errors()).toEqual(['The connection was lost before the reply finished.']);
+  expect([text(), host.canRetry, s.asked()]).toEqual(['It is su', true, 1]); // what came stays readable
+  await host.retry();
+  expect([errors(), text(), cards()]).toEqual([[], 'It is sunny', [['mem__weather', 'sunny in Oslo']]]);
+  expect(runs).toBe(1);
+  expect(s.sent[2].at(-1).parts.map((p: any) => p.state ?? p.type)).toEqual(['step-start', 'output-available']);
+  expect(host.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+});
+
+it('a new message after a failed turn keeps what that turn finished', async () => {
+  const s = script([
+    whole({ type: 'start', messageId: 'a' }, { type: 'start-step' }, { type: 'tool-input-available', toolCallId: 'p', toolName: 'mem__weather', input: { city: 'Oslo' } }, { type: 'finish' }),
+    dropped({ type: 'start', messageId: 'a' }), whole({ type: 'start', messageId: 'b' }, ...words('1', 'ok'), { type: 'finish' }),
+  ], [notFound]);
+  await start({ transport: s.transport } as any, { page: true, approval: 'never' });
+  await host.send('weather?');
+  await host.send('never mind');
+  expect(s.sent[2].map((m: any) => m.role)).toEqual(['user', 'assistant', 'user']);
+  expect(JSON.stringify(s.sent[2][1])).toContain('sunny in Oslo');
+});
+
+const asked: UIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'go' }] };
+
+it('opens a chat whose reply is still streaming, or whose reply never came', async () => {
+  const s = script([whole({ type: 'start', messageId: 'a' }, ...words('1', 'Again'), { type: 'finish' })], [async () => whole({ type: 'start', messageId: 'a' }, ...words('1', 'Still here'), { type: 'finish' })]);
+  await start({ transport: s.transport } as any, { messages: [asked] });
+  await expect.poll(text).toBe('Still here');
+  expect(s.sent).toEqual([]);
+  await host.openChat('other', [asked]);
+  await expect.poll(errors).toEqual(['The reply was interrupted.']);
+  await host.retry();
+  expect([errors(), text()]).toEqual([[], 'Again']);
+});
+
+it('a stored chat that waits for approval asks again, then goes on', async () => {
+  const s = script([whole({ type: 'start', messageId: 'a' }, { type: 'tool-output-available', toolCallId: 't', output: 'removed' }, { type: 'start-step' }, ...words('1', 'Done'), { type: 'finish' })]);
+  await start({ transport: s.transport } as any, { messages: [asked, { id: 'a', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'tool-remove', toolCallId: 't', state: 'approval-requested', input: { id: 4 }, approval: { id: 'ap' } } as any] }] });
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  expect(cards()).toEqual([['remove', undefined]]);
+  (host.dialog as any).resolve(true);
+  await expect.poll(() => [errors(), text()]).toEqual([[], 'Done']);
+  expect(s.sent[0].at(-1).parts[1]).toMatchObject({ state: 'approval-responded', approval: { id: 'ap', approved: true } });
+  expect(cards()).toEqual([['remove', 'removed']]);
+});
+
+it('moving the chat in the page, unlike Stop, goes on with the reply', async () => {
+  const hang = new ReadableStream<any>({ start(c) { for (const x of [{ type: 'start', messageId: 'a' }, ...words('1', 'Half')]) c.enqueue(x); } });
+  const s = script([hang], [async () => whole({ type: 'start', messageId: 'a' }, ...words('1', 'Half and the rest'), { type: 'finish' })]);
+  await start({ transport: s.transport } as any);
+  void host.send('go');
+  await expect.poll(text).toBe('Half');
+  host.dispose();
+  await host.reconnect();
+  await expect.poll(text).toBe('Half and the rest');
+  expect([errors(), s.sent.length]).toEqual([[], 1]);
+});
+
+// ── Richer parts ─────────────────────────────────────────────────────────────
+
+it('sends images from page tools to the model, through a route that uses pageTools', async () => {
+  const b = backend([turn(call('p', 'cam__shot', {})), say('A cat')], {}, undefined, pageTools);
+  await start(b, { approval: 'never' });
+  const server = new McpServer({ name: 'cam', version: '1' });
+  server.registerTool('shot', { inputSchema: z.object({}) }, async () => ({ content: [{ type: 'text', text: 'taken' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }));
+  const [c, sv] = InMemoryTransport.createLinkedPair();
+  await server.connect(sv);
+  host.servers = [{ name: 'cam', transport: c }];
+  await expect.poll(() => host.conns[0]?.status).toBe('ready');
+  await host.send('look');
+  expect([errors(), text()]).toEqual([[], 'A cat']);
+  const result = (b.model.doStreamCalls[1].prompt.at(-1) as any).content[0].output;
+  expect(result.value.map((v: any) => [v.type, v.mediaType ?? v.text])).toEqual([['text', 'taken'], ['file', 'image/png']]);
+  expect(pageTools('nonsense')).toEqual({});
+  expect(pageTools({ a: 1, b: { parameters: null } })).toEqual({});
+});
+
+it('keeps data parts and files in the conversation, updates a data part by id, and shows sources', async () => {
+  const s = script([whole(
+    { type: 'start' }, { type: 'data-progress', id: 'p', data: { pct: 5 } }, { type: 'data-ping', data: 1, transient: true }, { type: 'data-progress', id: 'p', data: { pct: 100 } },
+    { type: 'source-url', sourceId: 's', url: 'https://e.test/a', title: 'A' }, ...words('1', 'ok'), { type: 'text-end', id: '1' }, { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,AAAA' }, { type: 'finish' })]);
+  await start({ transport: s.transport } as any);
+  const data: any[] = [];
+  host.addEventListener('data', (e) => data.push((e as CustomEvent).detail));
   await host.send('hi');
-  expect(logs).toContainEqual({ server: 'backend', level: 'debug', data: { type: 'data-progress', id: undefined, data: { pct: 5 } } });
-  expect(host.items).toContainEqual({ kind: 'notice', text: 'Source: A · https://e.test/a' });
+  expect(data.map((d) => [d.type, d.data, d.transient])).toEqual([['data-progress', { pct: 5 }, false], ['data-ping', 1, true], ['data-progress', { pct: 100 }, false]]);
+  expect(host.items.slice(1)).toEqual([
+    { kind: 'data', type: 'data-progress', id: 'p', data: { pct: 100 } }, { kind: 'notice', text: 'Source: A · https://e.test/a' },
+    { kind: 'assistant', text: 'ok', reasoning: '', files: [{ name: 'image/png', mediaType: 'image/png', data: 'AAAA' }] }]);
+});
+
+it('doesn’t offer sub-agents without a model to run them, so nobody is asked for an API key', async () => {
+  const b = backend([say('hi')]);
+  host = new ChatHost();
+  host.storageKey = '';
+  host.transport = b.transport;
+  await host.start({ name: 'A', instructions: 'x', subAgents: [{ ...emptyAgent('helper'), instructions: 'help' }] } as any);
+  expect(host.context().tools.map((t) => t.tool.name)).not.toContain('delegate__helper');
+  host.model = b.model;
+  expect(host.context().tools.map((t) => t.tool.name)).toContain('delegate__helper');
 });

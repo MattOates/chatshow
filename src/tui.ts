@@ -193,7 +193,8 @@ export class ChatShowRenderable extends BoxRenderable {
             const reasoning = i.reasoning ? `Thinking: ${i.reasoning.length > 400 ? `…${i.reasoning.slice(-400)}` : i.reasoning}` : '';
             if (thinking.plainText !== reasoning) thinking.content = reasoning;
             thinking.visible = !!reasoning;
-            if (md.content !== i.text) md.content = i.text;
+            const content = [i.text, ...(i.files ?? []).map((f) => `📎 ${f.name}${f.url ? ` ${f.url}` : ''}`)].filter(Boolean).join('\n\n');
+            if (md.content !== content) md.content = content;
             const live = this.host.busy && i === this.host.items.at(-1);
             if (md.streaming !== live) md.streaming = live;
           },
@@ -224,6 +225,10 @@ export class ChatShowRenderable extends BoxRenderable {
       case 'error': {
         const r = text('', c.error);
         return { r, update: () => { r.content = `! ${i.text}${i === this.host.items.at(-1) && this.host.canRetry ? '  (Ctrl+R retries)' : ''}`; } };
+      }
+      case 'data': {
+        const r = text('', c.muted);
+        return { r, update: () => { r.content = `${i.type.slice(5)}: ${JSON.stringify(i.data)}`; } };
       }
       case 'notice': return { r: text(`— ${i.text} —`, c.muted, TextAttributes.ITALIC), update: () => {} };
     }

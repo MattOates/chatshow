@@ -166,6 +166,7 @@ export async function repl(o: ReplOptions): Promise<ModelMessage[]> {
       }
       if (n !== undefined) continue;
       shown.set(i, 1);
+      if (i.kind === 'data') out.write(`\n· ${i.type.slice(5)}: ${JSON.stringify(i.data)}\n`);
       if (i.kind === 'error') out.write(`\n! ${i.text}\n`);
       else if (i.kind === 'notice') out.write(`\n— ${i.text} —\n`);
     }

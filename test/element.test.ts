@@ -782,6 +782,40 @@ describe('own backend (ChatTransport)', () => {
   });
 });
 
+describe('own backend, continued', () => {
+  it('a reload in the middle of a reply picks it up from the backend', async () => {
+    const make = async (transport: any) => { const el = document.createElement('chat-show') as ChatShow; Object.assign(el, { transport }); document.body.append(el); await el.updateComplete; return el; };
+    const a = await make({ sendMessages: async () => new ReadableStream({ start(c) { for (const x of [{ type: 'start', messageId: 'm' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'Half' }]) c.enqueue(x); } }), reconnectToStream: async () => null });
+    void a.send('go');
+    await expect.poll(() => a.host.items.length).toBe(2);
+    a.remove();
+    const b = await make({ sendMessages: async () => { throw new Error('sent twice'); }, reconnectToStream: async () => convertArrayToReadableStream([{ type: 'start', messageId: 'm' }, { type: 'text-start', id: '1' }, { type: 'text-delta', id: '1', delta: 'Half, then the rest' }, { type: 'finish' }]) });
+    await expect.poll(() => b.host.items.map((i: any) => i.text)).toEqual(['go', 'Half, then the rest']);
+  });
+
+  it('draws data parts with renderData, keeping its nodes, and files in replies without unsafe links', async () => {
+    const el = document.createElement('chat-show') as ChatShow;
+    let drawn = 0;
+    Object.assign(el, {
+      storageKey: '', renderData: (p: any) => { if (p.type !== 'data-weather') return; drawn++; const n = document.createElement('b'); n.className = 'wx'; n.textContent = p.data.city; return n; },
+      transport: { reconnectToStream: async () => null, sendMessages: async () => convertArrayToReadableStream([{ type: 'start' }, { type: 'data-weather', data: { city: 'Oslo' } }, { type: 'data-other', data: { a: 1 } },
+        { type: 'file', mediaType: 'image/png', url: 'https://e.test/a.png' }, { type: 'file', mediaType: 'application/pdf', url: 'javascript:alert(1)' }, { type: 'finish' }]) },
+    });
+    document.body.append(el);
+    await el.updateComplete;
+    await el.send('go');
+    await el.updateComplete;
+    const node = $(el, '.wx')!;
+    expect(node.textContent).toBe('Oslo');
+    el.requestUpdate();
+    await el.updateComplete;
+    expect([$(el, '.wx') === node, drawn]).toEqual([true, 1]);
+    expect($(el, '[part~=messages]')!.textContent).toContain('"a": 1'); // no renderer: the default card
+    expect($(el, '[part~=files] img')!.getAttribute('src')).toBe('https://e.test/a.png');
+    expect($(el, '[part~=files]')!.innerHTML).not.toContain('javascript:');
+  });
+});
+
 describe('Code Mode', () => {
   it('shows run_code with its code, the calls it made under it, and the API in Context', async () => {
     const { quickjsSandbox } = await import('../src/quickjs');
