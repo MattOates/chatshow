@@ -192,7 +192,7 @@ export class ChatHost extends EventTarget {
     super();
     const self = this;
     this.hooks = {
-      elicit: (server, params) => this.ask<ElicitResult>((resolve) => ({ kind: 'elicit', server, params, resolve })),
+      elicit: (server, params) => this.ask<ElicitResult>((resolve) => ({ kind: 'elicit', server, params, resolve }), this.abort?.signal),
       log: (server, level, data) => this.emit('log', { server, level, data }),
       changed: () => this.changed(),
       get fetch() { return self.fetch; },
@@ -894,8 +894,8 @@ export class ChatHost extends EventTarget {
         maxSteps: this.config?.maxSteps, signal, onEvent,
         onReply: (r) => { if (this.ui === ui) this.showReply(r, tools, shown); },
         onSave: (r) => { turn.replies = [...r]; if (this.ui === ui) this.save(); },
-        approve: (t, a, again) => (again ? this.confirm({ title: `Run ${t.name}?`, note: 'The page closed while this was open, so it may have run already', preview: JSON.stringify(a, null, 2) }) : this.approveTool(t, a)),
-        confirm: (tool, args, reason) => this.confirm({ title: `Run ${tool}?`, text: reason, note: 'Runs on the backend', preview: JSON.stringify(args, null, 2) }),
+        approve: (t, a, again) => (again ? this.confirmTurn({ title: `Run ${t.name}?`, note: 'The page closed while this was open, so it may have run already', preview: JSON.stringify(a, null, 2) }) : this.approveTool(t, a)),
+        confirm: (tool, args, reason) => this.confirmTurn({ title: `Run ${tool}?`, text: reason, note: 'Runs on the backend', preview: JSON.stringify(args, null, 2) }),
         onData: ({ type, id, data, transient }) => this.emit('data', { type, id, data, transient: !!transient }),
         onStatus: (text) => { this.status = text; this.changed(); },
       });
@@ -967,7 +967,7 @@ export class ChatHost extends EventTarget {
       const timer = !Number.isNaN(wait) ? setTimeout(() => { this.note(`“${i.message ?? i.reason}” expired before it was answered`); close?.(); finish({ status: 'cancelled' }); }, Math.max(0, wait)) : undefined;
       if (i.responseSchema) {
         const params = { mode: 'form', message: [i.message ?? i.reason, call && `Tool: ${call.name}\n${JSON.stringify(call.args, null, 2)}`, until].filter(Boolean).join('\n\n'), requestedSchema: i.responseSchema } as ElicitRequestParams;
-        void this.ask<ElicitResult>((resolve) => { close = () => resolve({ action: 'cancel' }); return { kind: 'elicit', server: by, params, resolve }; })
+        void this.ask<ElicitResult>((resolve) => { close = () => resolve({ action: 'cancel' }); return { kind: 'elicit', server: by, params, resolve }; }, this.abort?.signal)
           .then((r) => finish(r.action === 'accept' ? { status: 'resolved', payload: r.content ?? {} } : { status: 'cancelled' }));
       } else {
         void this.ask<boolean>((resolve) => {
@@ -975,7 +975,7 @@ export class ChatHost extends EventTarget {
           return call
             ? { kind: 'confirm', title: `Run ${call.name}?`, text: i.message, note: [`Agent: ${by}`, until].filter(Boolean).join(' · '), preview: JSON.stringify(call.args, null, 2), resolve }
             : { kind: 'confirm', title: i.message ?? i.reason, text: i.message ? i.reason : undefined, note: [`Agent: ${by}`, until].filter(Boolean).join(' · '), resolve };
-        }).then((ok) => finish(call ? { status: 'resolved', payload: { approved: ok } } : ok ? { status: 'resolved', payload: { confirmed: true } } : { status: 'cancelled' }));
+        }, this.abort?.signal).then((ok) => finish(call ? { status: 'resolved', payload: { approved: ok } } : ok ? { status: 'resolved', payload: { confirmed: true } } : { status: 'cancelled' }));
       }
     });
   }
@@ -996,7 +996,7 @@ export class ChatHost extends EventTarget {
         const id = `${parent() ?? 'code'}/${++n}`;
         onEvent({ type: 'tool-call', id, tool, args });
         this.patchTool(id, { parent: parent() });
-        const r = (await this.approveTool(tool, args))
+        const r = !opts.signal?.aborted && await this.approveTool(tool, args) && !opts.signal?.aborted
           ? await tool.run(args, { signal: opts.signal, onProgress: (p) => onEvent({ type: 'tool-progress', id, ...p }), onTask: (task) => onEvent({ type: 'tool-task', id, task }) })
             .catch((e) => errorResult(e instanceof Error ? e.message : String(e)))
           : errorResult('The user declined this tool call.');
@@ -1032,7 +1032,7 @@ export class ChatHost extends EventTarget {
   /** For tools that take files: the conversation's attachments, and a question before any file leaves. */
   private files: FileBinder = {
     attachments: () => this.items.flatMap((i) => (i.kind === 'user' ? i.attachments ?? [] : [])),
-    approve: (server, tool, files) => this.confirm({
+    approve: (server, tool, files) => this.confirmTurn({
       title: `Send ${files.length === 1 ? files[0].name : `${files.length} files`} to ${server}?`,
       text: `The tool ${tool} on server ${server} wants:`, list: files.map((f) => `${f.name} (${f.mediaType})`),
     }),
@@ -1040,7 +1040,7 @@ export class ChatHost extends EventTarget {
 
   /** MCP tools of the given servers, the skill tools, and one `delegate_<name>` tool per sub-agent. */
   private hostTools(conns: McpConnection[], skills: SkillEntry[]): HostTool[] {
-    const approveSkill = (sk: SkillEntry) => this.confirm({ title: `Load skill "${sk.name}"?`, text: sk.description, note: `Source: ${sk.source}` });
+    const approveSkill = (sk: SkillEntry) => this.confirmTurn({ title: `Load skill "${sk.name}"?`, text: sk.description, note: `Source: ${sk.source}` });
     const tools = [...conns.flatMap((c) => mcpHostTools(c, this.files)), ...skillTools(skills, approveSkill, this.skillApprovals)];
     // Delegation requires a local model; backend-only hosts must not prompt for a provider key.
     if (this.transport && !this.remote && !this.model) return tools;
@@ -1068,7 +1068,7 @@ export class ChatHost extends EventTarget {
   private async getModel(): Promise<LanguageModel | undefined> {
     if (this.model) return this.model;
     if (this.resolvedModel) return this.resolvedModel;
-    const s = loadSettings() ?? (await this.ask<ModelSettings | undefined>((resolve) => ({ kind: 'settings', suggestedModel: this.config?.model, resolve })));
+    const s = loadSettings() ?? (await this.ask<ModelSettings | undefined>((resolve) => ({ kind: 'settings', suggestedModel: this.config?.model, resolve }), this.abort?.signal));
     if (!s) return;
     try { return (this.resolvedModel = await createModel(s)); } catch (e) { this.fail(e); }
   }
@@ -1088,7 +1088,7 @@ export class ChatHost extends EventTarget {
     }
     const permission = toolKey(scope, tool.mcpTool?.name ?? tool.name);
     if (this.toolApproval === 'never' || (this.toolApproval === 'auto' && read) || this.alwaysAllow.has(permission)) return true;
-    return this.confirm({ title: `Run ${tool.mcpTool?.title ?? tool.name}?`, note: tool.server ? `Server: ${tool.server.name}` : undefined, preview: JSON.stringify(args, null, 2), allowAlways: permission });
+    return this.confirmTurn({ title: `Run ${tool.mcpTool?.title ?? tool.name}?`, note: tool.server ? `Server: ${tool.server.name}` : undefined, preview: JSON.stringify(args, null, 2), allowAlways: permission });
   }
 
   /** Remember the opaque permission key from a confirm dialog for this connection. */
@@ -1098,10 +1098,30 @@ export class ChatHost extends EventTarget {
     return this.ask<boolean>((resolve) => ({ kind: 'confirm', ...d, resolve }));
   }
 
+  private confirmTurn(d: Omit<Extract<Dialog, { kind: 'confirm' }>, 'kind' | 'resolve'>) {
+    return this.ask<boolean>((resolve) => ({ kind: 'confirm', ...d, resolve }), this.abort?.signal);
+  }
+
   /** Dialogs queue so concurrent server requests never overwrite each other. */
-  private ask<T>(make: (resolve: (v: T) => void) => Dialog): Promise<T> {
+  private ask<T>(make: (resolve: (v: T) => void) => Dialog, signal?: AbortSignal): Promise<T> {
     return new Promise<T>((resolve) => {
-      const d = make((v: T) => { this.dialog = this.queue.shift(); this.changed(); resolve(v); });
+      let settled = false;
+      const d = make((v: T) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', cancel);
+        if (this.dialog === d) this.dialog = this.queue.shift();
+        else this.queue = this.queue.filter((item) => item !== d);
+        resolve(v);
+        this.changed();
+      });
+      const cancel = () => {
+        if (d.kind === 'confirm') d.resolve(false);
+        else if (d.kind === 'elicit') d.resolve({ action: 'cancel' });
+        else d.resolve(undefined);
+      };
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener('abort', cancel, { once: true });
       if (this.dialog) this.queue.push(d); else { this.dialog = d; this.changed(); }
     });
   }
@@ -1167,7 +1187,7 @@ export class ChatHost extends EventTarget {
   async runPrompt(c: McpConnection, p: Prompt) {
     if (this.busy) return;
     const conversation = this.conversation;
-    const args = p.arguments?.length ? await this.ask<Record<string, string> | undefined>((resolve) => ({ kind: 'prompt', server: c, prompt: p, resolve })) : {};
+    const args = p.arguments?.length ? await this.ask<Record<string, string> | undefined>((resolve) => ({ kind: 'prompt', server: c, prompt: p, resolve }), conversation.signal) : {};
     if (!args || conversation.signal.aborted) return;
     await this.run(undefined, async (signal) => {
       const r = await c.client!.getPrompt({ name: p.name, arguments: args }, { signal });

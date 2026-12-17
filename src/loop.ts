@@ -75,10 +75,12 @@ export async function runAgent(o: RunOptions): Promise<ModelMessage[]> {
       const args = (c.input ?? {}) as Record<string, unknown>;
       const id = c.toolCallId;
       let r: CallToolResult;
-      if (!tool) r = errorResult(`Unknown tool ${c.toolName}`);
+      if (o.signal?.aborted) r = errorResult('Stopped');
+      else if (!tool) r = errorResult(`Unknown tool ${c.toolName}`);
       else {
         o.onEvent?.({ type: 'tool-call', id, tool, args });
         if (o.approve && !(await o.approve(tool, args))) r = errorResult('The user declined this tool call.');
+        else if (o.signal?.aborted) r = errorResult('Stopped');
         else {
           r = await tool.run(args, {
             signal: o.signal,
@@ -126,6 +128,7 @@ export function mcpHostTools(conn: McpConnection, files?: FileBinder): HostTool[
           if (sending.length && !(await files.approve(conn.name, t.title ?? t.name, sending))) {
             return { content: [{ type: 'text', text: 'The user declined to send the file.' }], isError: true };
           }
+          opts.signal?.throwIfAborted();
           return conn.callToolWithFiles(t.name, bound.args, bound.bytes, opts);
         },
       };

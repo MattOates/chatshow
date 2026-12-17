@@ -109,8 +109,10 @@ export async function runAgui(o: AguiRunOptions): Promise<{ messages: ModelMessa
         const tool = byName.get(c.function.name);
         const args = parseArgs(c.function.arguments);
         let r: CallToolResult;
-        if (!tool) r = errorResult(`Unknown tool ${c.function.name}`);
+        if (o.signal?.aborted) r = errorResult('Stopped');
+        else if (!tool) r = errorResult(`Unknown tool ${c.function.name}`);
         else if (!(await o.approve(tool, args))) r = errorResult('The user declined this tool call.');
+        else if (o.signal?.aborted) r = errorResult('Stopped');
         else r = await tool.run(args, { signal: o.signal, onProgress: (p) => o.onEvent({ type: 'tool-progress', id: c.id, ...p }), onTask: (task) => o.onEvent({ type: 'tool-task', id: c.id, task }) })
           .catch((e) => errorResult(e instanceof Error ? e.message : String(e)));
         o.onEvent({ type: 'tool-result', id: c.id, result: r });

@@ -390,3 +390,35 @@ it('replaces a connection when headers change at the same URL', async () => {
   expect(host.conns[0]).not.toBe(original);
   expect(host.conns[0].config.headers).toEqual({ 'Accept-Language': 'de' });
 });
+
+it('Stop cancels a queued approval without dismissing an unrelated dialog', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'Oslo' }))]);
+  await start(b, { page: true });
+  const other = host.confirm({ title: 'Unrelated' });
+  const sent = host.send('go');
+  await expect.poll(() => cards().length).toBe(1);
+  host.stop();
+  await sent;
+  expect(host.dialog).toMatchObject({ title: 'Unrelated' });
+  if (host.dialog?.kind === 'confirm') host.dialog.resolve(true);
+  expect(await other).toBe(true);
+  expect(host.dialog).toBeUndefined();
+  expect(b.bodies).toHaveLength(1);
+});
+
+it('Stop releases a visible approval and ignores a late click', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'Oslo' }))]);
+  await start(b, { page: true });
+  const sent = host.send('go');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  const stale = host.dialog;
+  host.stop();
+  await sent;
+  expect(host.busy).toBe(false);
+  expect(host.dialog).toBeUndefined();
+  const next = host.confirm({ title: 'Next' });
+  if (stale?.kind === 'confirm') stale.resolve(true);
+  expect(host.dialog).toMatchObject({ title: 'Next' });
+  if (host.dialog?.kind === 'confirm') host.dialog.resolve(false);
+  await next;
+});

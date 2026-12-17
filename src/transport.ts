@@ -99,6 +99,7 @@ export async function runTransport(o: TransportRunOptions): Promise<UIMessage[]>
       if (!isOpenPart(p)) continue;
       const parts = [...replies.at(-1)!.parts];
       parts[i] = await answer(p, byName, o, again);
+      if (o.signal?.aborted) break;
       update({ ...reply, parts });
       o.onSave(replies);
       answered = true;
@@ -198,6 +199,7 @@ async function answer(p: ToolPart, byName: Map<string, HostTool>, o: TransportRu
   else {
     o.onEvent({ type: 'tool-call', id, tool, args });
     if (!(await o.approve(tool, args, again))) r = errorResult('The user declined this tool call.');
+    else if (o.signal?.aborted) r = errorResult('Stopped');
     else {
       r = await tool.run(args, {
         signal: o.signal,
