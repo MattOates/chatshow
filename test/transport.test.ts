@@ -319,3 +319,116 @@ it('doesn’t offer sub-agents without a model to run them, so nobody is asked f
   host.model = b.model;
   expect(host.context().tools.map((t) => t.tool.name)).toContain('delegate__helper');
 });
+
+it('reserves the turn before setup and discards a send superseded by openChat', async () => {
+  const b = backend([say('ok')]);
+  await start(b);
+  const stale = host.send('old');
+  await host.openChat('new');
+  await stale;
+  expect(b.bodies).toHaveLength(0);
+  await Promise.all([host.send('first'), host.send('second')]);
+  expect(b.bodies).toHaveLength(1);
+  expect(host.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+  expect(text()).toBe('ok');
+});
+
+it('drops queued files and pending reads when switching conversations', async () => {
+  await start(backend([]));
+  const file = { name: 'old.txt', mediaType: 'text/plain', text: 'old' };
+  host.addAttachment(file);
+  const read = host.loadAttachment(Promise.resolve(file));
+  await host.openChat('other');
+  await read;
+  expect(host.attached).toEqual([]);
+});
+
+it('keeps approval separate from normalised tool names and replacement connections', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'A' })), say('ok'),
+    turn(call('b', 'mem__weather', { city: 'B' })), say('done')]);
+  await start(b, { page: true });
+  const first = host.send('go');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  if (host.dialog?.kind !== 'confirm') throw Error();
+  host.allowAlways(host.dialog.allowAlways!);
+  host.dialog.resolve(true);
+  await first;
+  const server = new McpServer({ name: 'mem', version: '2' });
+  for (const name of ['weather', 'a.b', 'a_b']) {
+    server.registerTool(name, { inputSchema: z.object({ city: z.string() }) }, async () => ({ content: [] }));
+  }
+  const [client, peer] = InMemoryTransport.createLinkedPair();
+  await server.connect(peer);
+  host.servers = [];
+  host.servers = [{ name: 'mem', transport: client }];
+  await expect.poll(() => host.conns[0]?.status).toBe('ready');
+  expect(host.context().tools.map(t => t.tool.name)).toEqual(['mem__weather', 'mem__a_b', 'mem__a_b_2']);
+  const second = host.send('again');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  host.dialog.resolve(false);
+  await second;
+});
+
+it('updates the tool allowlist without reconnecting an in-memory server', async () => {
+  await start(backend([]), { page: true });
+  const original = host.conns[0];
+  const config = host.servers[0];
+  host.servers = [{ ...config, allowedTools: [] }];
+  expect(host.context().tools).toEqual([]);
+  host.servers = [config];
+  expect(host.context().tools[0].tool.name).toBe('mem__weather');
+  expect(host.conns[0]).toBe(original);
+});
+
+it('replaces a connection when headers change at the same URL', async () => {
+  await start(backend([]));
+  const config = { name: 'test', url: 'https://example.test/mcp', disabled: true, headers: { 'Accept-Language': 'en' } };
+  host.servers = [config];
+  const original = host.conns[0];
+  config.headers['Accept-Language'] = 'de';
+  host.servers = [config];
+  expect(host.conns[0]).not.toBe(original);
+  expect(host.conns[0].config.headers).toEqual({ 'Accept-Language': 'de' });
+});
+
+it('Stop cancels a queued approval without dismissing an unrelated dialog', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'Oslo' }))]);
+  await start(b, { page: true });
+  const other = host.confirm({ title: 'Unrelated' });
+  const sent = host.send('go');
+  await expect.poll(() => cards().length).toBe(1);
+  host.stop();
+  await sent;
+  expect(host.dialog).toMatchObject({ title: 'Unrelated' });
+  if (host.dialog?.kind === 'confirm') host.dialog.resolve(true);
+  expect(await other).toBe(true);
+  expect(host.dialog).toBeUndefined();
+  expect(b.bodies).toHaveLength(1);
+});
+
+it('Stop releases a visible approval and ignores a late click', async () => {
+  const b = backend([turn(call('a', 'mem__weather', { city: 'Oslo' }))]);
+  await start(b, { page: true });
+  const sent = host.send('go');
+  await expect.poll(() => host.dialog?.kind).toBe('confirm');
+  const stale = host.dialog;
+  host.stop();
+  await sent;
+  expect(host.busy).toBe(false);
+  expect(host.dialog).toBeUndefined();
+  const next = host.confirm({ title: 'Next' });
+  if (stale?.kind === 'confirm') stale.resolve(true);
+  expect(host.dialog).toMatchObject({ title: 'Next' });
+  if (host.dialog?.kind === 'confirm') host.dialog.resolve(false);
+  await next;
+});
+
+it('ignores an earlier load when reopening the same chat ID', async () => {
+  await start(backend([]));
+  const reply = (text: string): UIMessage => ({ id: text, role: 'assistant', parts: [{ type: 'text', text }] });
+  const earlier = host.openChat('same', [reply('old'), reply('older')]);
+  await host.openChat('same', [reply('current')]);
+  await earlier;
+  expect(text()).toBe('current');
+  expect(host.uiMessages.map(m => m.id)).toEqual(['current']);
+});

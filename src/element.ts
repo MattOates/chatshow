@@ -213,8 +213,10 @@ export class ChatShow extends LitElement {
 
   /** Local files (picker, paste, drop) → attachments. Text-like files go as text; images, PDFs and audio as base64. */
   async addFiles(list: FileList | File[]) {
+    const chat = this.host.chatId;
     for (const f of Array.from(list)) {
-      try { this.host.addAttachment(await readAttachment(f)); } catch (e) { this.host.fail(e); }
+      if (chat !== this.host.chatId) break;
+      await this.host.loadAttachment(readAttachment(f));
     }
   }
 

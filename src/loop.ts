@@ -1,3 +1,4 @@
+import { toolName } from './tool-identity.js';
 import { jsonSchema, streamText, type LanguageModel, type LanguageModelUsage, type ModelMessage, type ToolResultPart } from 'ai';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { CallOptions, McpConnection } from './mcp.js';
@@ -39,9 +40,6 @@ export interface RunOptions {
   approve?: (tool: HostTool, args: Record<string, unknown>) => Promise<boolean>;
 }
 
-/** Tool names must match `^[a-zA-Z0-9_-]{1,64}$` for most providers. */
-export const toolName = (...parts: string[]) => parts.join('__').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-
 /**
  * The agent loop. The AI SDK only streams the model's turn (tools have no `execute`), so this
  * loop owns tool dispatch: MCP calls, tasks, elicitation pauses and App results all happen here.
@@ -75,10 +73,12 @@ export async function runAgent(o: RunOptions): Promise<ModelMessage[]> {
       const args = (c.input ?? {}) as Record<string, unknown>;
       const id = c.toolCallId;
       let r: CallToolResult;
-      if (!tool) r = errorResult(`Unknown tool ${c.toolName}`);
+      if (o.signal?.aborted) r = errorResult('Stopped');
+      else if (!tool) r = errorResult(`Unknown tool ${c.toolName}`);
       else {
         o.onEvent?.({ type: 'tool-call', id, tool, args });
         if (o.approve && !(await o.approve(tool, args))) r = errorResult('The user declined this tool call.');
+        else if (o.signal?.aborted) r = errorResult('Stopped');
         else {
           r = await tool.run(args, {
             signal: o.signal,
@@ -126,6 +126,7 @@ export function mcpHostTools(conn: McpConnection, files?: FileBinder): HostTool[
           if (sending.length && !(await files.approve(conn.name, t.title ?? t.name, sending))) {
             return { content: [{ type: 'text', text: 'The user declined to send the file.' }], isError: true };
           }
+          opts.signal?.throwIfAborted();
           return conn.callToolWithFiles(t.name, bound.args, bound.bytes, opts);
         },
       };

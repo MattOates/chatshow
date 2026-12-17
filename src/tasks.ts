@@ -1,3 +1,4 @@
+import { serverKey } from './servers.js';
 import { read, write } from './storage.js';
 import type { CallToolResult, ElicitRequestParams } from '@modelcontextprotocol/client';
 import type { McpConnection } from './mcp.js';
@@ -24,6 +25,7 @@ interface WireTask {
 }
 
 interface Stored { server: string; tool: string; taskId: string }
+const otherTasks = (server: string, id: string) => load().filter((t) => t.server !== server || t.taskId !== id);
 const load = (): Stored[] => read(STORE, []);
 const save = (s: Stored[]) => write(STORE, s);
 
@@ -47,7 +49,8 @@ export async function runTask(
   const { taskId } = first;
   const local = new AbortController();
   const signal = opts.signal ? AbortSignal.any([opts.signal, local.signal]) : local.signal;
-  save([...load().filter((t) => t.taskId !== taskId), { server: conn.name, tool: opts.tool, taskId }]);
+  const server = serverKey(conn.config);
+  save([...otherTasks(server, taskId), { server, tool: opts.tool, taskId }]);
   const hooks = conn.hooks;
   let t = first;
   try {
@@ -72,16 +75,22 @@ export async function runTask(
       }
       if (!signal.aborted) t = await conn.request('tasks/get', { taskId });
     }
+  } catch (e) {
+    return err(e instanceof Error ? e.message : String(e));
   } finally {
-    save(load().filter((s) => s.taskId !== taskId));
+    if (signal.aborted || ['completed', 'failed', 'cancelled'].includes(t.status)) save(otherTasks(server, taskId));
   }
 }
 
 /** Resume polling a task that outlived a page load. */
 export async function resumeTask(conn: McpConnection, s: Stored, onUpdate?: (t: TaskView) => void) {
-  const t = await conn.request('tasks/get', { taskId: s.taskId }).catch(() => undefined);
-  if (!t) { save(load().filter((x) => x.taskId !== s.taskId)); return undefined; }
-  return runTask(conn, t, { tool: s.tool, onUpdate });
+  try {
+    const t = await conn.request('tasks/get', { taskId: s.taskId });
+    return runTask(conn, t, { tool: s.tool, onUpdate });
+  } catch (e) {
+    // A failed lookup gives no terminal status. Retry on the next connection.
+    return err(e instanceof Error ? e.message : String(e));
+  }
 }
 
 const err = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] });

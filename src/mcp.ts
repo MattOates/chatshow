@@ -53,6 +53,13 @@ export class McpConnection {
   error?: string;
   client?: Client;
   tools: Tool[] = [];
+  private discoveredTools: Tool[] = [];
+
+  /** Apply a new allowlist without reconnecting a single-use transport. */
+  setAllowedTools(allowed?: string[]) {
+    this.config.allowedTools = allowed?.slice();
+    this.tools = allowed ? this.discoveredTools.filter((t) => allowed.includes(t.name)) : this.discoveredTools;
+  }
   prompts: Prompt[] = [];
   resources: Resource[] = [];
   skills: Skill[] = [];
@@ -158,13 +165,13 @@ export class McpConnection {
   async refresh(notify = true) {
     const c = this.client!;
     const caps = c.getServerCapabilities() ?? {};
-    const allow = this.config.allowedTools;
     const [tools, prompts, resources] = await Promise.all([
       caps.tools ? c.listTools().then((r) => r.tools) : [],
       caps.prompts ? c.listPrompts().then((r) => r.prompts) : [],
       caps.resources ? c.listResources().then((r) => r.resources) : [],
     ]);
-    this.tools = allow ? tools.filter((t) => allow.includes(t.name)) : tools;
+    this.discoveredTools = tools;
+    this.setAllowedTools(this.config.allowedTools);
     this.prompts = prompts;
     this.resources = resources;
     this.skills = this.skillsClient?.supported ? (await this.skillsClient.list({}).catch(() => ({ skills: [] }))).skills : [];

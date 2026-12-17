@@ -212,7 +212,7 @@ it('asks open interrupts again after a reload, and resumes the same thread', asy
   const turn = first.host.send('hi');
   await expect.poll(() => first.host.dialog?.kind).toBe('confirm');
   first.host.stop(); // the page closes with the question open
-  (first.host.dialog as any).resolve(false);
+  expect(first.host.dialog).toBeUndefined();
   await turn;
   expect(first.host.thread?.interrupts.map((i) => i.id)).toEqual(['i1']);
   first.host.dispose();

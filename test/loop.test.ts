@@ -51,3 +51,17 @@ it('runs an MCP tool call with an elicitation round-trip, then answers', async (
   await conn.close();
 });
 
+
+it('does not dispatch a tool or ask for the next one if Stop races with approval', async () => {
+  const ac = new AbortController();
+  let approvals = 0, calls = 0;
+  const model = new MockLanguageModelV4({ doStream: [turn(...['a', 'b'].map(toolCallId =>
+    ({ type: 'tool-call', toolCallId, toolName: 'write', input: '{}' })))] });
+  await runAgent({
+    model, signal: ac.signal, messages: [{ role: 'user', content: 'go' }],
+    tools: [{ name: 'write', description: 'Write', inputSchema: { type: 'object' },
+      run: async () => { calls++; return { content: [] }; } }],
+    approve: async () => { approvals++; ac.abort(); return true; },
+  });
+  expect([approvals, calls]).toEqual([1, 0]);
+});
