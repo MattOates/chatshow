@@ -1107,10 +1107,10 @@ export class ChatHost extends EventTarget {
 
   private resumeTasks(c: McpConnection) {
     if (c.status !== 'ready' || !c.supportsTasks) return;
-    for (const s of pendingTasks(c.name)) {
+    for (const s of pendingTasks(serverKey(c.config))) {
       const tool = mcpHostTools(c).find((t) => t.mcpTool?.name === s.tool);
       if (!tool) continue;
-      const id = `resume-${s.taskId}`;
+      const id = `resume-${generateId()}`;
       this.items = [...this.items, { kind: 'tool', id, tool, args: {} }];
       resumeTask(c, s, (task) => this.patchTool(id, { task })).then((result) => result && this.patchTool(id, { result }));
     }
