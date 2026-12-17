@@ -54,7 +54,7 @@ import { system } from './theme'; // yours, or Chakra's defaultSystem
 </ChakraProvider>
 ```
 
-The chat, and every MCP App inside it, then uses your Chakra theme:
+The chat and its MCP Apps use your Chakra theme:
 
 - **Your tokens.** Colours come from the semantic tokens (`bg`, `bg.muted`, `fg`, `fg.error`, `border`…), type from `fonts.body` and `fonts.mono`, corners from `l1`–`l3`. Change them in `createSystem` and the chat follows.
 - **Your brand colour.** Send and confirm buttons use the `solid` and `contrast` colours of the `colorPalette` around the chat, and focus rings its `focusRing`. A custom palette needs those three semantic tokens, as it does for Chakra's own buttons.

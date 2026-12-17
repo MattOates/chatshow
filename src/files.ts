@@ -6,7 +6,7 @@ import type { Attachment } from './content.js';
 
 export const FILES_EXTENSION_ID = 'io.modelcontextprotocol/files';
 
-/** What the host needs from the page: the conversation's attachments, and the person's say-so. */
+/** Conversation attachments and the callback for approving file uploads. */
 export interface FileBinder {
   attachments(): Attachment[];
   approve(server: string, tool: string, files: Attachment[]): Promise<boolean>;

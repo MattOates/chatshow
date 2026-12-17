@@ -9,13 +9,10 @@
 
 `<chat-show>` is a browser for MCP servers, packaged as a web component.
 
-Like any chat show, it has a host and guests. MCP servers come on as guests and show what they can do: their tools, apps, skills and agents. The host keeps the conversation going and shows the audience everything, including exactly what the model sees.
+An MCP server can supply tools, UI, skills and agent configuration. Chatshow connects to it, runs the conversation and exposes the model's context for inspection. It runs in the browser without a backend, with the same host available for [terminal apps](docs/terminal.md).
 
-**The idea:** an agentic app should ship the way a website does, as one thing you deploy: a single MCP server. That server carries the app's tools, its UI (MCP Apps), its long-running work (Tasks), its know-how (Skills), and the agent itself (an agent config served as a skill). The host is the browser: point it at the server and it runs the whole app, the way a browser runs a site from one URL.
+Chatshow supports MCP extensions and agent config formats, including drafts. It is designed to be embedded and configured:
 
-That only works if hosts implement the standards. As on the early web, a standard nobody renders is a standard nobody can use. So Chatshow targets exactly the parts most hosts skip: the MCP extensions beyond Apps, agents offered by servers, and the agent config formats. It runs entirely in the browser with no backend, and stays small enough that you build your own product around it (see [How it compares](#how-it-compares)).
-
-**Open and unopinionated.** It's a building block, not a product with opinions to work around:
 - It has no built-in agent, prompt or model; whatever the page and servers provide is what runs.
 - It takes any AI SDK model, or a remote [AG-UI](docs/ag-ui.md) agent that runs the loop itself, or [your own AI SDK backend](docs/backend.md).
 - Every colour, font and radius is an MCP Apps token, and every region is a CSS `::part`.
@@ -39,7 +36,7 @@ Then put it in a page:
 <chat-show style="height: 600px"></chat-show>
 ```
 
-Bundle it with Vite or similar, or import it from `https://esm.sh/chatshow?bundle` without a bundler, and that's a working chat. People pick a model and enter a key under ⚙ if you install the providers (`npm install @ai-sdk/anthropic @ai-sdk/openai-compatible`), or you set `model` yourself. Everything else is a property, an event, a token or an exported function.
+Bundle it with Vite or similar, or import it from `https://esm.sh/chatshow?bundle`. Set `model` yourself, or install the providers (`npm install @ai-sdk/anthropic @ai-sdk/openai-compatible`) so users can choose a model and enter a key under ⚙.
 
 | Guide | |
 |---|---|
@@ -70,7 +67,9 @@ Bundle it with Vite or similar, or import it from `https://esm.sh/chatshow?bundl
 
 ### One server, one app
 
-On top of the extensions, Chatshow adds one convention, which makes a single server a complete app: **agents offered by MCP servers**. A server offers an agent by serving a skill whose folder also holds an agent config (see below), naming the servers it needs, which is usually just itself. The skill still works as an ordinary skill in other hosts. Offers appear in the agent menu, and installing one opens a review: the person ticks which of the package's MCP servers to trust, while stdio servers and custom headers are always dropped. Installed agents are pinned snapshots, stored by content hash. When the server's copy changes, the agent shows **Update**, and the person reviews a list of changes before anything runs.
+Chatshow lets MCP servers offer agents as skills whose folders contain an agent config. The config names the servers the agent needs; the skill also works as an ordinary skill in other hosts.
+
+Offered agents appear in the agent menu. During installation, the user reviews the package and selects which MCP servers to trust. Stdio servers and custom headers are always dropped. Installed agents are snapshots stored by content hash. When the server's copy changes, **Update** opens a review of the changes before applying them.
 
 ### Agent config standards
 
@@ -106,7 +105,7 @@ Protocol 2026-07-28, falling back to 2025-era servers automatically:
 
 ## How it compares
 
-Chatshow is a browser, not a portal. LibreChat, Open WebUI and Langdock are complete applications that you deploy or subscribe to, and their features live in the app. In Chatshow the features live in the MCP server, and the host's job is to support every standard that server can use. It's also a component, so it can sit inside your own product.
+Chatshow is an embeddable component. LibreChat, Open WebUI and Langdock are complete applications with accounts, history and other app features. In Chatshow, those features belong to the embedding app or its MCP servers.
 
 | | Chatshow | [LibreChat](https://www.librechat.ai) | [Open WebUI](https://openwebui.com) | [Langdock](https://langdock.com) | [CopilotKit](https://copilotkit.ai) |
 |---|---|---|---|---|---|
@@ -127,9 +126,10 @@ Chatshow is a browser, not a portal. LibreChat, Open WebUI and Langdock are comp
 
 Checked against each project's docs and the [official extension support matrix](https://modelcontextprotocol.io/extensions/client-matrix) in December 2026. A dash means we found no documentation of it, not proof it's missing; corrections are welcome. End-user hosts such as Claude, ChatGPT and VS Code also render MCP Apps, but you can't embed them.
 
-### What it leaves to you, on purpose
+### App responsibilities
 
-The rows where Chatshow has a dash are app concerns. They depend on your users, data and infrastructure, and they're what you build on top:
+The embedding app is responsible for:
+
 - **Accounts, sharing, admin and quotas:** the element has no notion of users. Your app owns identity and passes the element a `model` and `servers` per user.
 - **History across devices, and search:** the element keeps one conversation on the device. Listen for `chatshow-message` and store `detail.messages` wherever you like.
 - **RAG, web search and code execution:** these come in as MCP servers, the same way as any other tool.

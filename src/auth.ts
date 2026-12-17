@@ -12,9 +12,8 @@ export interface OAuthOptions {
 }
 
 /**
- * Browser OAuth provider: state lives in localStorage per server, authorization runs in a popup
- * the user opens with a click (popups need a user gesture), and the callback page posts the
- * redirect params back to us.
+ * Browser OAuth provider with per-server localStorage state. Authorization uses a
+ * user-opened popup; the callback page posts redirect parameters to the opener.
  */
 export class PopupOAuthProvider implements OAuthClientProvider {
   /** Set when the server needs the user to authorize; the UI shows a button that calls `authorize()`. */

@@ -376,7 +376,7 @@ export class ChatShow extends LitElement {
     close: () => this.togglePanel(),
   };
 
-  /** What `renderData` made of a part, kept until its data changes so DOM nodes (and what's mounted in them) survive re-renders. */
+  /** Cache rendered data parts until their data changes, preserving mounted DOM across re-renders. */
   private drawData(i: Extract<Item, { kind: 'data' }>) {
     const key = JSON.stringify(i.data);
     let d = this.drawn.get(i);

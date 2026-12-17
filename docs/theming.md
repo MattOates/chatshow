@@ -22,6 +22,6 @@ chat-show {
 
 `--chatshow-color-accent` / `--chatshow-color-on-accent` are the only tokens that aren't MCP Apps variables. MCP Apps has no accent colour, so they default to the inverse colours. Light and dark come from `light-dark()`, so they follow the chat's `color-scheme`: the system setting by default, or set `color-scheme: dark` on `chat-show` (the Chakra mapping does this from Chakra's colour mode). MCP Apps get the same theme, and are told when it changes.
 
-Using React or Chakra? See [React and Chakra UI](react.md).
+See [React and Chakra UI](react.md) for framework setup.
 
 Parts: `header`, `agent-button`, `agent-menu`, `servers-button`, `context-button`, `sheet`, `messages`, `message`, `user`, `assistant`, `tool`, `progress`, `app-frame`, `composer`, `input`, `button`, `dialog`. Slots: `header`, `empty`.

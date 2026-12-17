@@ -42,7 +42,7 @@ In React, return a `<div>` you've made and render into it with `createRoot`. The
 
 ## Mix in MCP servers
 
-Servers in the page work alongside your backend's tools. Each request then has two more body fields, sent only when there's something in them:
+The page's MCP servers can run alongside your backend's tools. Requests include these fields when nonempty:
 
 | Field | |
 |---|---|
@@ -89,9 +89,9 @@ Apps run in the same sandbox as those of the page's own servers. Your `call-tool
 
 ## Dropped connections and reloads
 
-If your backend has the AI SDK's [resume route](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) (`GET <api>/<chatId>/stream`), a reply is picked up again after a dropped connection, a reload, or when the chat moves in the page. There's nothing to switch on.
+Chatshow automatically resumes replies after a dropped connection, reload or element move if your backend provides the AI SDK's [resume route](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams) (`GET <api>/<chatId>/stream`).
 
-Without it, what came so far stays on screen with a **Retry** button. Retry goes on after the last step whose tools all finished, so those tools don't run twice. An approval that was open when the page closed is asked again.
+Without a resume route, the partial reply remains visible with a **Retry** button. Retry continues after the last completed tool step to avoid repeating those calls. Pending approvals are shown again after a reload.
 
 With a resume route, **Stop** only disconnects the page; the AI SDK's guide shows how to stop the work on your side too.
 

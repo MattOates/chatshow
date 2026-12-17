@@ -229,7 +229,7 @@ export function mcpServersFromJson(json: any): McpServerConfig[] {
   const map = json?.mcpServers ?? json?.servers ?? json?.mcp?.servers;
   if (!map || typeof map !== 'object') return [];
   return Object.entries<any>(map)
-    // The legacy HTTP+SSE transport (MCP 2024-11-05) isn't spoken here; skip rather than misconnect.
+    // Legacy HTTP+SSE (MCP 2024-11-05) is unsupported; exclude these servers.
     .filter(([, s]) => s?.type !== 'sse')
     .map(([name, s]) => ({
       name, url: s.url ?? s.serverUrl ?? s.httpUrl, headers: s.headers, command: s.command, args: s.args, env: s.env, cwd: s.cwd,
@@ -243,7 +243,7 @@ function fromAdk(files: FileMap, path: string, seen = new Set<string>()): AgentC
   const y = parseYaml(files[path]) ?? {};
   const agent: AgentConfig = { ...emptyAgent(y.name), description: y.description, instructions: y.instruction ?? '', model: y.model, sources: ['adk'] };
   for (const t of y.tools ?? []) {
-    // ponytail: ADK declares MCP toolsets mostly in Python; we only pick up YAML args that carry a URL.
+    // ponytail: ADK support reads connection settings from YAML args only; Python toolset declarations require a separate loader.
     const a = t?.args ?? {};
     const conn = a.connection_params ?? a.streamable_http_connection_params ?? a.sse_connection_params ?? a.server_params ?? a;
     if (/mcp/i.test(t?.name ?? '') && (conn.url || conn.command)) {

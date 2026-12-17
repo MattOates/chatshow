@@ -1,6 +1,6 @@
 # In the terminal
 
-The element is a view over `ChatHost` (from the main entry): agents, servers, the conversation, dialogs as plain data, and what's kept on the device. The terminal views render the same host, so they have the same features.
+The terminal views use the same `ChatHost` as the web component, including its agents, servers, conversation state and dialogs.
 
 ```sh
 npx chatshow ./my-agent --model anthropic:claude-opus-5-5          # ANTHROPIC_API_KEY
@@ -35,7 +35,8 @@ renderer.root.add(chat);
 chat.on('message', (messages) => save(messages));
 ```
 
-**`chatshow/node`** has the pieces under it:
+**`chatshow/node`** exports the Node helpers:
+
 - `nodeHost()` is a `ChatHost` that starts stdio servers from `mcp.json` with their `env` and `cwd`. It takes the same options (`aguiUrl`, `codeMode`, …).
 - `quickjsSandbox` is Code Mode's sandbox outside the browser, the default there.
 - `loadAgentDir` and `readDir` read agent folders from disk.
@@ -49,4 +50,4 @@ import { loadAgentDir, repl, createModel } from 'chatshow/node';
 await repl({ model: await createModel({ provider: 'anthropic', model: 'claude-opus-5-5', apiKey: process.env.ANTHROPIC_API_KEY }), agent: await loadAgentDir('./my-agent') });
 ```
 
-In the terminal, stdio servers run. MCP Apps (they need a browser) and OAuth sign-in (pass `headers` or a `fetch`) are browser-only.
+The terminal supports stdio servers. MCP Apps and OAuth sign-in require a browser; for authenticated terminal connections, pass `headers` or a `fetch`.

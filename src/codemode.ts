@@ -1,7 +1,6 @@
-// Code Mode (after Cloudflare's, and Anthropic's "code execution with MCP"): the model gets one tool,
-// `run_code`, whose description is a TypeScript API for the switched-on tools. It writes code that calls
-// them; a sandbox runs it with nothing but those calls. Every call still goes through the host (approval,
-// files, tasks), so people see and approve each one, and intermediate results stay out of the context.
+// Code Mode exposes enabled tools as a TypeScript API through `run_code`. Sandboxed code
+// calls tools through the host, preserving approvals, file handling and tasks. Only returned
+// values and logs enter model context. Based on Cloudflare Code Mode and Anthropic code execution with MCP.
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { CallOptions } from './mcp.js';
 import type { HostTool } from './loop.js';
