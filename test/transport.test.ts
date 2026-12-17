@@ -368,3 +368,25 @@ it('keeps approval separate from normalised tool names and replacement connectio
   host.dialog.resolve(false);
   await second;
 });
+
+it('updates the tool allowlist without reconnecting an in-memory server', async () => {
+  await start(backend([]), { page: true });
+  const original = host.conns[0];
+  const config = host.servers[0];
+  host.servers = [{ ...config, allowedTools: [] }];
+  expect(host.context().tools).toEqual([]);
+  host.servers = [config];
+  expect(host.context().tools[0].tool.name).toBe('mem__weather');
+  expect(host.conns[0]).toBe(original);
+});
+
+it('replaces a connection when headers change at the same URL', async () => {
+  await start(backend([]));
+  const config = { name: 'test', url: 'https://example.test/mcp', disabled: true, headers: { 'Accept-Language': 'en' } };
+  host.servers = [config];
+  const original = host.conns[0];
+  config.headers['Accept-Language'] = 'de';
+  host.servers = [config];
+  expect(host.conns[0]).not.toBe(original);
+  expect(host.conns[0].config.headers).toEqual({ 'Accept-Language': 'de' });
+});

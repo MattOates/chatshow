@@ -169,6 +169,7 @@ export class ChatHost extends EventTarget {
   private ui: UiThread = { id: generateId(), entries: [], covered: 0 };
   /** The page chose the chat's id: only a kept conversation with that id is its. */
   private ownId = false;
+  private connectionSettings = new WeakMap<McpConnection, string>();
   private _servers: McpServerConfig[] = [];
   private started = false;
   /** System prompt + tools the history's reasoning was produced under (see `run`). */
@@ -415,12 +416,23 @@ export class ChatHost extends EventTarget {
     const entries = new Map<McpConnection, { origins: Set<string>; inUse: boolean }>();
     const fresh: McpConnection[] = [];
     for (const [s, origin, inUse] of want) {
-      let c = [...entries.keys()].find((x) => serverKey(x.config) === serverKey(s)) ?? this.conns.find((x) => serverKey(x.config) === serverKey(s));
+      const key = serverKey(s);
+      let c = [...entries.keys()].find((x) => serverKey(x.config) === key);
       if (!c) {
-        let name = s.name;
-        for (let i = 2; [...entries.keys()].some((x) => x.name === name); i++) name = `${s.name}_${i}`;
-        c = new McpConnection({ ...s, name }, this.hooks);
-        fresh.push(c);
+        // A URL identifies a preference, but credentials and process settings belong to a connection.
+        const { transport, allowedTools, ...settings } = s;
+        const snapshot = JSON.stringify(settings);
+        c = this.conns.find((x) => serverKey(x.config) === key && x.config.transport === transport
+          && this.connectionSettings.get(x) === snapshot);
+        if (c) {
+          c.setAllowedTools(allowedTools);
+        } else {
+          let name = s.name;
+          for (let i = 2; [...entries.keys()].some((x) => x.name === name); i++) name = s.name + '_' + i;
+          c = new McpConnection({ ...structuredClone(settings), name, transport, allowedTools: allowedTools?.slice() }, this.hooks);
+          this.connectionSettings.set(c, snapshot);
+          fresh.push(c);
+        }
       }
       const e = entries.get(c) ?? { origins: new Set<string>(), inUse: false };
       e.origins.add(origin);
@@ -431,7 +443,7 @@ export class ChatHost extends EventTarget {
     this.entries = entries;
     this.conns = [...entries.keys()];
     this.changed();
-    await Promise.all(fresh.map(async (c) => { await c.connect(this.transportFor?.(c.config)); this.resumeTasks(c); }));
+    await Promise.all(fresh.map(async (c) => { await c.connect(this.transportFor?.(c.config)); if (this.entries.has(c)) this.resumeTasks(c); else await c.close(); }));
     this.changed();
   }
 
