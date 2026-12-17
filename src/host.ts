@@ -175,6 +175,7 @@ export class ChatHost extends EventTarget {
   private promptKey: string | undefined;
   private queue: Dialog[] = [];
   private abort?: AbortController;
+  private conversation = new AbortController();
   private appContext = new Map<string, string>();
   private alwaysAllow = new Set<string>();
   private resolvedModel?: LanguageModel;
@@ -626,11 +627,7 @@ export class ChatHost extends EventTarget {
   async send(text: string, extra: (Attachment | ContentBlock)[] = []) {
     const files = extra.flatMap((x) => ('type' in x ? fromBlock(x) : [x]));
     if (this.busy || (!text.trim() && !files.length)) return;
-    const backend = await this.backend();
-    if (!backend) return;
-    await this.keepTurn();
-    this.pushUser(text, files);
-    await this.run(backend);
+    await this.run(undefined, () => this.pushUser(text, files));
   }
 
   /** Send the composer's text with the attachments waiting in it. */
@@ -655,6 +652,8 @@ export class ChatHost extends EventTarget {
 
   /** Clear the conversation. */
   clear() {
+    this.conversation.abort();
+    this.conversation = new AbortController();
     this.stop();
     this.appContext.clear();
     this.messages = [];
@@ -714,23 +713,54 @@ export class ChatHost extends EventTarget {
   /** Run the last turn again (after an error). History is unchanged by a failed turn, so this resends it. */
   async retry() {
     if (this.busy || this.messages.at(-1)?.role !== 'user') return;
-    const backend = await this.backend();
-    if (!backend) return;
-    if (this.items.at(-1)?.kind === 'error') this.items = this.items.slice(0, -1);
-    await this.run(backend);
+    await this.run(undefined, () => {
+      if (this.items.at(-1)?.kind === 'error') this.items = this.items.slice(0, -1);
+    }, true);
   }
 
-  private run(model: Backend) { return (this.running = this.runTurn(model)); }
   private running?: Promise<void>;
 
-  private async runTurn(model: Backend) {
+  private run(model?: Backend, prepare?: (signal: AbortSignal) => void | Promise<void>, retry = false) {
+    if (this.busy) return;
     this.busy = true;
     this.abort = new AbortController();
+    const conversation = this.conversation;
+    const { signal } = this.abort;
+    this.running = (async () => {
+      let started = false;
+      try {
+        const backend = model ?? await this.backend();
+        if (!backend || signal.aborted) return;
+        if (prepare && !retry) await this.keepTurn();
+        if (signal.aborted) return;
+        if (prepare) {
+          const pending = prepare(signal);
+          if (pending) await pending;
+        }
+        if (signal.aborted) return;
+        started = true;
+        await this.runTurn(backend, signal, conversation.signal);
+      } catch (e) {
+        if (!signal.aborted) this.fail(e);
+      } finally {
+        this.busy = false;
+        this.abort = undefined;
+        this.status = undefined;
+        if (!conversation.signal.aborted) this.save();
+        this.changed();
+        if (started) void this.flushNotes();
+      }
+    })();
     this.changed();
+    return this.running;
+  }
+
+  private async runTurn(model: Backend, signal: AbortSignal, conversation: AbortSignal) {
     let current: Extract<Item, { kind: 'assistant' }> | undefined;
     const usage: TurnUsage = { calls: 0, input: 0, output: 0, cached: 0, context: 0 };
     let codeCall: string | undefined;
     const onEvent = (e: LoopEvent) => {
+      if (conversation.aborted) return;
       if (e.type === 'tool-call' && e.tool.name === 'run_code') codeCall = e.id;
       if (e.type === 'step') {
         const u = e.usage;
@@ -768,54 +798,48 @@ export class ChatHost extends EventTarget {
       }
       this.changed();
     };
-    try {
-      const ctx = this.context();
-      let tools = ctx.tools.filter((t) => t.on).map((t) => t.tool);
-      if (this.codeOptions) tools = [this.codeTool(tools, this.codeOptions, onEvent, () => codeCall)];
-      // Providers such as Anthropic reject replayed reasoning when the system prompt or tools change.
-      // Discard that reasoning before the next model call.
-      // ponytail: app context updates also invalidate reasoning; append context as messages if retention is needed.
-      if (model === 'agui') return await this.runRemote(ctx, tools, onEvent);
-      if (model === 'transport') return await this.runBackend(ctx, tools, onEvent);
-      const key = JSON.stringify([ctx.system, tools.map((t) => [t.name, t.description, t.inputSchema])]);
-      if (key !== this.promptKey) {
-        const before = this.messages.length;
-        this.messages = withoutReasoning(this.messages);
-        if (this.messages.length !== before) this.resetUi();
-        this.promptKey = key;
-      }
-      const added = await runAgent({
-        model, system: ctx.system || undefined, messages: this.messages, tools,
-        maxSteps: this.config?.maxSteps, signal: this.abort.signal, onEvent, approve: (t, a) => this.approveTool(t, a),
-      });
-      this.messages = [...this.messages, ...added];
-      this.emitMessage();
-    } catch (e) {
-      if (!this.abort.signal.aborted) this.fail(e);
-    } finally {
-      this.busy = false;
-      this.status = undefined;
-      this.save();
-      this.changed();
-      void this.flushNotes();
+    const ctx = this.context();
+    let tools = ctx.tools.filter((t) => t.on).map((t) => t.tool);
+    if (this.codeOptions) tools = [this.codeTool(tools, this.codeOptions, onEvent, () => codeCall)];
+    // Providers such as Anthropic reject replayed reasoning when the system prompt or tools change.
+    // Discard that reasoning before the next model call.
+    // ponytail: app context updates also invalidate reasoning; append context as messages if retention is needed.
+    if (model === 'agui') return await this.runRemote(ctx, tools, onEvent);
+    if (model === 'transport') return await this.runBackend(ctx, tools, onEvent);
+    const key = JSON.stringify([ctx.system, tools.map((t) => [t.name, t.description, t.inputSchema])]);
+    if (key !== this.promptKey) {
+      const before = this.messages.length;
+      this.messages = withoutReasoning(this.messages);
+      if (this.messages.length !== before) this.resetUi();
+      this.promptKey = key;
     }
+    const added = await runAgent({
+      model, system: ctx.system || undefined, messages: this.messages, tools,
+      maxSteps: this.config?.maxSteps, signal: signal, onEvent, approve: (t, a) => this.approveTool(t, a),
+    });
+    if (conversation.aborted) return;
+    this.messages = [...this.messages, ...added];
+    this.emitMessage();
   }
 
   /** A turn with the AG-UI agent: it runs the loop; the host runs the tools it offers and answers its interrupts. */
   private async runRemote(ctx: ContextView, tools: HostTool[], onEvent: (e: LoopEvent) => void) {
+    const conversation = this.conversation.signal;
     const agent = this.remote!;
     const agui = await import('./agui.js');
+    if (conversation.aborted) return;
     const name = this.config ? agentName(this.config) : new URL(agent.url).host;
     const { messages, thread } = await agui.runAgui({
       agent, thread: this.thread ?? { threadId: crypto.randomUUID(), state: {}, interrupts: [] },
       messages: this.messages, tools, context: ctx.sections, maxSteps: this.config?.maxSteps, signal: this.abort!.signal, fetch: this.fetch,
       onEvent, approve: (t, a) => this.approveTool(t, a),
       answer: (i, call) => this.answerInterrupt(name, i, call),
-      onState: (state) => { this.thread = { ...(this.thread ?? { threadId: '', interrupts: [] }), state }; this.emit('state', { state }); this.changed(); },
+      onState: (state) => { if (conversation.aborted) return; this.thread = { ...(this.thread ?? { threadId: '', interrupts: [] }), state }; this.emit('state', { state }); this.changed(); },
       onStatus: (text) => { this.status = text; this.changed(); },
-      onNotice: (text) => this.note(text),
+      onNotice: (text) => { if (!conversation.aborted) this.note(text); },
       onLog: (data) => this.emit('log', { server: name, level: 'debug', data }),
     });
+    if (conversation.aborted) return;
     this.messages = messages;
     this.thread = thread;
     this.resetUi();
@@ -1100,13 +1124,13 @@ export class ChatHost extends EventTarget {
 
   /** Run an MCP prompt: ask its arguments, add its messages, start a turn. */
   async runPrompt(c: McpConnection, p: Prompt) {
+    if (this.busy) return;
+    const conversation = this.conversation;
     const args = p.arguments?.length ? await this.ask<Record<string, string> | undefined>((resolve) => ({ kind: 'prompt', server: c, prompt: p, resolve })) : {};
-    if (!args) return;
-    const model = await this.backend();
-    if (!model) return;
-    try {
-      await this.keepTurn();
-      const r = await c.client!.getPrompt({ name: p.name, arguments: args });
+    if (!args || conversation.signal.aborted) return;
+    await this.run(undefined, async (signal) => {
+      const r = await c.client!.getPrompt({ name: p.name, arguments: args }, { signal });
+      if (signal.aborted) return;
       for (const m of r.messages) {
         const b = m.content as ContentBlock;
         const text = b.type === 'text' ? b.text : '';
@@ -1114,8 +1138,7 @@ export class ChatHost extends EventTarget {
         this.messages = [...this.messages, { role: 'assistant', content: text }];
         this.items = [...this.items, { kind: 'assistant', text, reasoning: '' }];
       }
-      await this.run(model);
-    } catch (e) { this.fail(e); }
+    });
   }
 }
 

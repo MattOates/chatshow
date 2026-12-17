@@ -319,3 +319,16 @@ it('doesn’t offer sub-agents without a model to run them, so nobody is asked f
   host.model = b.model;
   expect(host.context().tools.map((t) => t.tool.name)).toContain('delegate__helper');
 });
+
+it('reserves the turn before setup and discards a send superseded by openChat', async () => {
+  const b = backend([say('ok')]);
+  await start(b);
+  const stale = host.send('old');
+  await host.openChat('new');
+  await stale;
+  expect(b.bodies).toHaveLength(0);
+  await Promise.all([host.send('first'), host.send('second')]);
+  expect(b.bodies).toHaveLength(1);
+  expect(host.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+  expect(text()).toBe('ok');
+});
