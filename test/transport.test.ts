@@ -422,3 +422,13 @@ it('Stop releases a visible approval and ignores a late click', async () => {
   if (host.dialog?.kind === 'confirm') host.dialog.resolve(false);
   await next;
 });
+
+it('ignores an earlier load when reopening the same chat ID', async () => {
+  await start(backend([]));
+  const reply = (text: string): UIMessage => ({ id: text, role: 'assistant', parts: [{ type: 'text', text }] });
+  const earlier = host.openChat('same', [reply('old'), reply('older')]);
+  await host.openChat('same', [reply('current')]);
+  await earlier;
+  expect(text()).toBe('current');
+  expect(host.uiMessages.map(m => m.id)).toEqual(['current']);
+});

@@ -1,3 +1,4 @@
+import { toolName } from './tool-identity.js';
 import { jsonSchema, streamText, type LanguageModel, type LanguageModelUsage, type ModelMessage, type ToolResultPart } from 'ai';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { CallOptions, McpConnection } from './mcp.js';
@@ -38,9 +39,6 @@ export interface RunOptions {
   /** Called before each tool call; return false to deny. */
   approve?: (tool: HostTool, args: Record<string, unknown>) => Promise<boolean>;
 }
-
-/** Tool names must match `^[a-zA-Z0-9_-]{1,64}$` for most providers. */
-export const toolName = (...parts: string[]) => parts.join('__').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 
 /**
  * The agent loop. The AI SDK only streams the model's turn (tools have no `execute`), so this

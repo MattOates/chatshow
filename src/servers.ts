@@ -26,5 +26,3 @@ export function savePrefs(key: string, p: ServerPrefs) {
 /** Identity of a server across origins: the same URL from two places is one connection. */
 export const serverKey = (s: McpServerConfig) =>
   s.url ?? (s.transport ? `transport:${s.name}` : `stdio:${s.command ?? ''} ${(s.args ?? []).join(' ')}`.trim());
-
-export const toolKey = (server: string | undefined, tool: string) => `${server ?? 'host'}::${tool}`;

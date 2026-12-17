@@ -1,26 +1,28 @@
 // Shared state and behaviour for the web and terminal views: agents, MCP connections,
 // conversation turns, queued dialogs and persistence.
+import { ToolIdentities, toolKey, toolName, uniqueToolNames } from './tool-identity.js';
+import { Conversation } from './conversation.js';
 import { generateId, type ChatTransport, type LanguageModel, type ModelMessage, type UIMessage } from 'ai';
 import type {
   CallToolResult, ContentBlock, ElicitRequestParams, ElicitResult, FetchLike, Prompt, Resource, Transport,
 } from '@modelcontextprotocol/client';
 import { emptyAgent, loadAgent, parseAgentFiles, type AgentConfig, type AgentInput, type FileMap, type McpServerConfig } from './config.js';
 import { McpConnection, type HostHooks } from './mcp.js';
-import { errorResult, mcpHostTools, runAgent, toolName, type HostTool, type LoopEvent } from './loop.js';
+import { errorResult, mcpHostTools, runAgent, type HostTool, type LoopEvent } from './loop.js';
 import { collectSkills, skillTools, skillsPrompt, type SkillEntry } from './skills.js';
 import { pendingTasks, resumeTask, type TaskView } from './tasks.js';
 import { createModel, loadSettings, type ModelSettings } from './model.js';
 import type { OAuthOptions } from './auth.js';
 import { read, write } from './storage.js';
-import { loadPrefs, savePrefs, serverKey, toolKey, type ServerPrefs } from './servers.js';
-import { dropBig, fromBlock, resultAttachments, userContent, withoutReasoning, type Attachment } from './messages.js';
+import { loadPrefs, savePrefs, serverKey, type ServerPrefs } from './servers.js';
+import { fromBlock, resultAttachments, userContent, withoutReasoning, type Attachment } from './messages.js';
 import { fetchServerCard, type ServerCard } from './cards.js';
 import { subscribe, type EventType } from './events.js';
 import type { FileBinder } from './files.js';
 import { describeChanges, FOLDER, installAgent, installedAgents, installedConfig, offerStatus, uninstallAgent, versionOf, type AgentOffer, type InstalledAgent, type OfferStatus } from './registry.js';
 import type { ConnStatus } from './mcp.js';
 import type { AguiThread, Interrupt, ResumeResponse } from './agui.js';
-import { isOpen, runTransport, settled, shownFiles, shownParts, toModelMessages, toUiMessages, type UiThread } from './transport.js';
+import { runTransport, shownParts, type UiThread } from './transport.js';
 import { codeApi, codeTool, iframeSandbox, type CodeModeOptions, type Sandbox } from './codemode.js';
 
 export const agentName = (c: AgentConfig) => c.name || 'Untitled agent';
@@ -142,7 +144,9 @@ export class ChatHost extends EventTarget {
   /** A transport for server configs without a URL. The Node entry starts stdio servers here. */
   transportFor?: (s: McpServerConfig) => Transport | undefined;
 
-  items: Item[] = [];
+  /** Entries shown in the conversation. */
+  get items() { return this.conversation.items; }
+  set items(value: Item[]) { this.conversation.items = value; }
   busy = false;
   /** The question being asked now, if any. */
   dialog?: Dialog;
@@ -154,37 +158,36 @@ export class ChatHost extends EventTarget {
   pageAgent?: AgentConfig;
   /** The agent in use, if any. Without one the model gets no system prompt from the host. */
   config?: AgentConfig;
-  messages: ModelMessage[] = [];
-  usage?: TurnUsage;
+  /** Conversation history sent to the model. */
+  get messages() { return this.conversation.messages; }
+  set messages(value: ModelMessage[]) { this.conversation.messages = value; }
+  /** Provider usage for the last turn. */
+  get usage() { return this.conversation.usage; }
+  set usage(value: TurnUsage | undefined) { this.conversation.usage = value; }
   /** Attachments waiting in the composer. */
-  attached: Attachment[] = [];
+  get attached() { return this.conversation.attached; }
+  set attached(value: Attachment[]) { this.conversation.attached = value; }
   /** What the AG-UI agent is doing now (a step or activity), while busy. */
   status?: string;
   /** The AG-UI thread: id, the agent's shared state, interrupts waiting for an answer. */
-  thread?: AguiThread;
+  get thread() { return this.conversation.thread; }
+  set thread(value: AguiThread | undefined) { this.conversation.thread = value; }
   /** The add-server form's Server Card lookup: undefined, 'loading', null (none) or the card. */
   cardPreview?: ServerCard | null | 'loading';
 
-  /** The conversation as `UIMessage`s, whose ids a backend may store. */
-  private ui: UiThread = { id: generateId(), entries: [], covered: 0 };
   /** The page chose the chat's id: only a kept conversation with that id is its. */
   private ownId = false;
   private connectionSettings = new WeakMap<McpConnection, string>();
   private _servers: McpServerConfig[] = [];
   private started = false;
-  /** System prompt + tools the history's reasoning was produced under (see `run`). */
-  private promptKey: string | undefined;
   private queue: Dialog[] = [];
   private abort?: AbortController;
-  private conversation = new AbortController();
-  private appContext = new Map<string, string>();
-  private approvalScopes = new WeakMap<McpConnection, string>();
-  private alwaysAllow = new Set<string>();
+  private conversation = new Conversation();
+  private identities = new ToolIdentities();
   private resolvedModel?: LanguageModel;
   /** Why each connection exists and whether the active agent uses it. */
   private entries = new Map<McpConnection, { origins: Set<string>; inUse: boolean }>();
   private skillApprovals = new Set<string>();
-  private notes: { label: string; result: CallToolResult }[] = [];
   private subs = new Map<string, { stop(): void }>();
   private hooks: HostHooks;
 
@@ -219,83 +222,36 @@ export class ChatHost extends EventTarget {
   get remote() { return this.config?.agui ?? (this.aguiUrl ? { url: this.aguiUrl } : undefined); }
 
   /** This conversation's id, sent to your backend. Set it before `start` to use your own; **New chat** makes a new one. */
-  get chatId() { return this.ui.id; }
-  set chatId(id: string) { this.ui = { ...this.ui, id }; this.ownId = true; }
+  get chatId() { return this.conversation.ui.id; }
+  set chatId(id: string) { this.conversation.ui = { ...this.conversation.ui, id }; this.ownId = true; }
 
   /** The conversation as AI SDK `UIMessage`s: what a `useChat` backend stores and `openChat` takes. */
-  get uiMessages(): UIMessage[] {
-    const ui = this.ui;
-    if (ui.covered < this.messages.length) {
-      ui.entries.push(...toUiMessages(this.messages, ui.covered));
-      ui.covered = this.messages.length;
-    }
-    return ui.entries.map((e) => e.message);
-  }
+  get uiMessages(): UIMessage[] { return this.conversation.uiMessages; }
 
   /** Switch to another conversation: stops the current turn and shows these messages instead. */
   async openChat(id: string, messages: UIMessage[] = []) {
     this.clear();
     this.chatId = id;
+    const conversation = this.conversation;
     await this.load(messages);
+    if (conversation.signal.aborted) return;
     this.save();
     this.changed();
     void this.resumeTurn();
   }
 
   private async load(messages: UIMessage[]) {
-    const ui: UiThread = { id: this.ui.id, entries: [], covered: 0 };
-    const history: ModelMessage[] = [];
-    const items: Item[] = [];
-    try {
-      for (const message of messages) {
-        const at = history.length;
-        if (message === messages.at(-1)) {
-          // Resume saved turns that were streaming or waiting for user input.
-          const waiting = message.role === 'assistant' && isOpen(message);
-          if (waiting || message.role === 'user') ui.turn = { replies: waiting ? [message] : [], from: items.length + (waiting ? 0 : 1), open: true };
-          if (waiting) { items.push(...shownParts(message).map((p) => p.item)); break; }
-        }
-        ui.entries.push({ at, message });
-        history.push(...await toModelMessages(message));
-        if (message.role === 'assistant') items.push(...shownParts(message).map((p) => p.item));
-        else if (message.role === 'user') {
-          const files = shownFiles(message);
-          items.push({ kind: 'user', text: message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''), attachments: files.length ? files : undefined, at });
-        }
-      }
-    } catch (e) { return this.fail(e); }
-    if (this.ui.id !== ui.id) return; // another chat was opened meanwhile
-    ui.covered = history.length;
-    [this.ui, this.messages, this.items] = [ui, history, items];
+    const conversation = this.conversation;
+    try { await conversation.load(messages); }
+    catch (e) { if (!conversation.signal.aborted) this.fail(e); }
   }
 
   /** Go on with a turn that was cut short by a reload, or that the backend stored unfinished. */
   private async resumeTurn() {
-    const ui = this.ui;
+    const ui = this.conversation.ui;
     await this.running;
-    if (this.ui === ui && ui.turn?.open && this.transport && !this.remote && !this.busy) await this.run('transport');
+    if (this.conversation.ui === ui && ui.turn?.open && this.transport && !this.remote && !this.busy) await this.run('transport');
   }
-
-  /** The person moved on from a failed turn: what it finished stays in the history. */
-  private async keepTurn() {
-    const ui = this.ui;
-    const replies = ui.turn?.replies.flatMap((m) => settled(m) ?? []) ?? [];
-    ui.turn = undefined;
-    await this.append(ui, replies);
-  }
-
-  private async append(ui: UiThread, replies: UIMessage[]) {
-    for (const message of replies) {
-      const added = await toModelMessages(message);
-      if (this.ui !== ui) return;
-      ui.entries.push({ at: this.messages.length, message });
-      this.messages = [...this.messages, ...added];
-      ui.covered = this.messages.length;
-    }
-  }
-
-  /** Invalidate cached `UIMessage`s after a non-append change to history. */
-  private resetUi(id = this.ui.id) { this.ui = { id, entries: [], covered: 0 }; }
 
   /** Change the embedder's agent. */
   async setAgent(input?: AgentInput) {
@@ -553,18 +509,10 @@ export class ChatHost extends EventTarget {
     const sections: { label: string; text: string }[] = [];
     if (this.config?.instructions) sections.push({ label: `Agent “${agentName(this.config)}” instructions`, text: this.config.instructions });
     for (const c of conns) if (c.instructions) sections.push({ label: `Server ${c.name} instructions`, text: `## Instructions from MCP server "${c.name}"\n${c.instructions}` });
-    for (const [uri, ctx] of this.appContext) sections.push({ label: `App ${uri}`, text: `## Context from app ${uri}\n${ctx}` });
+    for (const [uri, ctx] of this.conversation.appContext) sections.push({ label: `App ${uri}`, text: `## Context from app ${uri}\n${ctx}` });
     if (skills.length) sections.push({ label: `Skills index (${skills.length})`, text: skillsPrompt(skills).trim() });
-    const names = new Set<string>();
-    const tools = this.hostTools(conns, skills).map((tool) => {
-      // Normalisation and the provider's 64-character limit can collapse distinct names.
-      const base = tool.name;
-      for (let i = 2; names.has(tool.name); i++) {
-        const suffix = '_' + i;
-        tool.name = base.slice(0, 64 - suffix.length) + suffix;
-      }
-      names.add(tool.name);
-      const key = toolKey(tool.server && serverKey(tool.server.config), tool.mcpTool?.name ?? tool.name);
+    const tools = uniqueToolNames(this.hostTools(conns, skills)).map((tool) => {
+      const key = this.identities.preference(tool);
       return { tool, key, server: tool.server?.name, on: !this.prefs.toolsOff.includes(key) };
     });
     const remote = this.remote;
@@ -574,7 +522,7 @@ export class ChatHost extends EventTarget {
 
   /** Model context from an MCP App (`ui/update-model-context`); undefined removes it. */
   setAppContext(uri: string, text?: string) {
-    if (text) this.appContext.set(uri, text); else this.appContext.delete(uri);
+    if (text) this.conversation.appContext.set(uri, text); else this.conversation.appContext.delete(uri);
   }
 
   // ── Events ──────────────────────────────────────────────────────────────
@@ -649,7 +597,7 @@ export class ChatHost extends EventTarget {
   async send(text: string, extra: (Attachment | ContentBlock)[] = []) {
     const files = extra.flatMap((x) => ('type' in x ? fromBlock(x) : [x]));
     if (this.busy || (!text.trim() && !files.length)) return;
-    await this.run(undefined, () => this.pushUser(text, files));
+    await this.run(undefined, () => this.conversation.pushUser(text, files));
   }
 
   /** Send the composer's text with the attachments waiting in it. */
@@ -671,50 +619,26 @@ export class ChatHost extends EventTarget {
   }
   removeAttachment(i: number) { this.attached = this.attached.filter((_, j) => j !== i); this.changed(); }
 
-  /** Add a user message to the log and the history (shown as `shown`, sent as text + attachments). */
-  private pushUser(text: string, files: Attachment[], shown = text) {
-    this.items = [...this.items, { kind: 'user', text: shown, attachments: files.length ? files : undefined, at: this.messages.length }];
-    this.messages = [...this.messages, { role: 'user', content: userContent(text, files) }];
-  }
-
   /** Stop the current turn. */
   stop() { this.abort?.abort(); }
 
   /** Clear the conversation. */
   clear() {
-    this.conversation.abort();
-    this.conversation = new AbortController();
+    const previous = this.conversation;
+    this.conversation = new Conversation();
+    previous.close();
     this.stop();
-    this.appContext.clear();
-    this.attached = [];
-    this.notes = [];
-    this.messages = [];
-    this.items = [];
-    this.promptKey = undefined;
-    this.usage = undefined;
-    this.thread = undefined;
-    this.resetUi(generateId());
     if (this.storageKey) write(`${this.storageKey}:conversation`, undefined);
     this.changed();
   }
 
-  /** Keep the conversation on this device. Big binary parts (images, files) are dropped, not saved. */
-  private save() {
-    if (!this.storageKey) return;
-    const items = this.items.map((i) => i.kind !== 'tool' ? i
-      : { kind: 'tool', id: i.id, tool: { name: i.tool.mcpTool?.title ?? i.tool.mcpTool?.name ?? i.tool.name, app: i.tool.app }, from: i.tool.server?.name ?? i.from, args: i.args, parent: i.parent,
-          result: i.result ?? { content: [{ type: 'text', text: 'Interrupted' }], isError: true } });
-    // ponytail: if quota runs out the conversation just isn't saved; IndexedDB if conversations outgrow localStorage.
-    write(`${this.storageKey}:conversation`, { messages: this.messages, items, promptKey: this.promptKey, usage: this.usage, thread: this.thread, ui: this.ui }, dropBig);
-  }
+  private save() { this.conversation.save(this.storageKey); }
 
   private restore() {
     if (!this.storageKey) return;
     this.activeAgent = read(`${this.storageKey}:active-agent`, this.activeAgent);
     this.prefs = loadPrefs(`${this.storageKey}:servers`);
-    const saved = read<any>(`${this.storageKey}:conversation`, undefined);
-    if (!saved || (this.ownId && saved.ui?.id !== this.ui.id)) return;
-    ({ messages: this.messages, items: this.items, promptKey: this.promptKey, usage: this.usage, thread: this.thread, ui: this.ui = this.ui } = saved);
+    this.conversation.restore(this.storageKey, this.ownId);
   }
 
   /** Whether `editLast` can run: idle, with a message of yours to take back. */
@@ -725,18 +649,10 @@ export class ChatHost extends EventTarget {
    * go back into the composer and its text is returned for the composer. Removed items are returned too.
    */
   editLast(): { text: string; removed: Item[] } | undefined {
-    const idx = this.items.findLastIndex((i) => i.kind === 'user');
-    const it = this.items[idx] as Extract<Item, { kind: 'user' }> | undefined;
-    if (this.busy || !it || it.at == null) return;
-    const removed = this.items.slice(idx);
-    const at = it.at;
-    this.messages = this.messages.slice(0, at);
-    this.ui = { ...this.ui, entries: this.ui.entries.filter((e) => e.at < at), covered: Math.min(this.ui.covered, at), turn: undefined };
-    this.items = this.items.slice(0, idx);
-    this.attached = [...(it.attachments ?? [])];
-    this.save();
-    this.changed();
-    return { text: it.text, removed };
+    if (this.busy) return;
+    const edit = this.conversation.editLast();
+    if (edit) { this.save(); this.changed(); }
+    return edit;
   }
 
   /** Whether `retry` can run: the last turn failed. */
@@ -763,7 +679,7 @@ export class ChatHost extends EventTarget {
       try {
         const backend = model ?? await this.backend();
         if (!backend || signal.aborted) return;
-        if (prepare && !retry) await this.keepTurn();
+        if (prepare && !retry) await conversation.keepTurn();
         if (signal.aborted) return;
         if (prepare) {
           const pending = prepare(signal);
@@ -840,11 +756,11 @@ export class ChatHost extends EventTarget {
     if (model === 'agui') return await this.runRemote(ctx, tools, onEvent);
     if (model === 'transport') return await this.runBackend(ctx, tools, onEvent);
     const key = JSON.stringify([ctx.system, tools.map((t) => [t.name, t.description, t.inputSchema])]);
-    if (key !== this.promptKey) {
+    if (key !== this.conversation.promptKey) {
       const before = this.messages.length;
       this.messages = withoutReasoning(this.messages);
-      if (this.messages.length !== before) this.resetUi();
-      this.promptKey = key;
+      if (this.messages.length !== before) this.conversation.resetUi();
+      this.conversation.promptKey = key;
     }
     const added = await runAgent({
       model, system: ctx.system || undefined, messages: this.messages, tools,
@@ -875,14 +791,14 @@ export class ChatHost extends EventTarget {
     if (conversation.aborted) return;
     this.messages = messages;
     this.thread = thread;
-    this.resetUi();
+    this.conversation.resetUi();
     this.emitMessage();
   }
 
   /** A turn with the app's backend: it runs the loop; the host runs the page's tools and asks for the approvals it wants. */
   private async runBackend(ctx: ContextView, tools: HostTool[], onEvent: (e: LoopEvent) => void) {
     const messages = this.uiMessages;
-    const ui = this.ui;
+    const ui = this.conversation.ui;
     const left = ui.turn;
     const signal = this.abort!.signal;
     const turn: NonNullable<UiThread['turn']> = ui.turn = { replies: left?.replies ?? [], from: left?.from ?? this.items.length, open: true };
@@ -892,21 +808,21 @@ export class ChatHost extends EventTarget {
       const replies = await runTransport({
         transport: this.transport!, chatId: ui.id, messages, replies: turn.replies, resume: left?.open, tools, system: ctx.system,
         maxSteps: this.config?.maxSteps, signal, onEvent,
-        onReply: (r) => { if (this.ui === ui) this.showReply(r, tools, shown); },
-        onSave: (r) => { turn.replies = [...r]; if (this.ui === ui) this.save(); },
+        onReply: (r) => { if (this.conversation.ui === ui) this.showReply(r, tools, shown); },
+        onSave: (r) => { turn.replies = [...r]; if (this.conversation.ui === ui) this.save(); },
         approve: (t, a, again) => (again ? this.confirmTurn({ title: `Run ${t.name}?`, note: 'The page closed while this was open, so it may have run already', preview: JSON.stringify(a, null, 2) }) : this.approveTool(t, a)),
         confirm: (tool, args, reason) => this.confirmTurn({ title: `Run ${tool}?`, text: reason, note: 'Runs on the backend', preview: JSON.stringify(args, null, 2) }),
         onData: ({ type, id, data, transient }) => this.emit('data', { type, id, data, transient: !!transient }),
         onStatus: (text) => { this.status = text; this.changed(); },
       });
-      if (this.ui !== ui || signal.reason === GONE) return; // another chat, or the chat left the page: that turn can go on later
+      if (this.conversation.ui !== ui || signal.reason === GONE) return; // another chat, or the chat left the page: that turn can go on later
       ui.turn = undefined;
-      await this.append(ui, replies);
+      await this.conversation.append(ui, replies);
     } catch (e) {
       turn.open = false; // Retry goes on from `turn.replies`
       throw e;
     }
-    if (this.ui === ui) this.emitMessage();
+    if (this.conversation.ui === ui) this.emitMessage();
   }
 
   /** Match saved reply parts to visible items and remove unmatched output before resuming. */
@@ -1013,14 +929,14 @@ export class ChatHost extends EventTarget {
 
   /** Queue a result for the model (e.g. a finished background task) and start a turn once idle. */
   private deliver(label: string, result: CallToolResult) {
-    this.notes.push({ label, result });
+    this.conversation.notes.push({ label, result });
     void this.flushNotes();
   }
 
   private async flushNotes() {
-    if (this.busy || !this.notes.length) return;
+    if (this.busy || !this.conversation.notes.length) return;
     await this.run(undefined, () => {
-      const notes = this.notes.splice(0);
+      const notes = this.conversation.notes.splice(0);
       const content = notes.flatMap(({ label, result }) => userContent(label, resultAttachments(result)));
       this.messages = [...this.messages, { role: 'user', content }];
       this.note(notes.map((n) => n.label).join(' · '));
@@ -1081,18 +997,13 @@ export class ChatHost extends EventTarget {
 
   private async approveTool(tool: HostTool, args: Record<string, unknown>) {
     const read = tool.mcpTool?.annotations?.readOnlyHint === true || !tool.server;
-    let scope = 'host';
-    if (tool.server) {
-      scope = this.approvalScopes.get(tool.server) ?? generateId();
-      this.approvalScopes.set(tool.server, scope);
-    }
-    const permission = toolKey(scope, tool.mcpTool?.name ?? tool.name);
-    if (this.toolApproval === 'never' || (this.toolApproval === 'auto' && read) || this.alwaysAllow.has(permission)) return true;
+    const permission = this.identities.permission(tool);
+    if (this.toolApproval === 'never' || (this.toolApproval === 'auto' && read) || this.identities.allowed.has(permission)) return true;
     return this.confirmTurn({ title: `Run ${tool.mcpTool?.title ?? tool.name}?`, note: tool.server ? `Server: ${tool.server.name}` : undefined, preview: JSON.stringify(args, null, 2), allowAlways: permission });
   }
 
   /** Remember the opaque permission key from a confirm dialog for this connection. */
-  allowAlways(tool: string) { this.alwaysAllow.add(tool); }
+  allowAlways(tool: string) { this.identities.allowed.add(tool); }
 
   confirm(d: Omit<Extract<Dialog, { kind: 'confirm' }>, 'kind' | 'resolve'>) {
     return this.ask<boolean>((resolve) => ({ kind: 'confirm', ...d, resolve }));
@@ -1195,7 +1106,7 @@ export class ChatHost extends EventTarget {
       for (const m of r.messages) {
         const b = m.content as ContentBlock;
         const text = b.type === 'text' ? b.text : '';
-        if (m.role === 'user') { this.pushUser(text, b.type === 'text' ? [] : fromBlock(b), text || `/${p.name}`); continue; }
+        if (m.role === 'user') { this.conversation.pushUser(text, b.type === 'text' ? [] : fromBlock(b), text || `/${p.name}`); continue; }
         this.messages = [...this.messages, { role: 'assistant', content: text }];
         this.items = [...this.items, { kind: 'assistant', text, reasoning: '' }];
       }
