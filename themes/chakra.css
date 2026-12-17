@@ -1,0 +1,56 @@
+/*
+ * Chakra UI v3 → Chatshow.
+ *
+ * Maps Chakra's semantic tokens (the --chakra-* variables ChakraProvider puts on the page) onto
+ * Chatshow's tokens, the MCP Apps standard style variables, so the chat and every MCP App in it follow
+ * your Chakra theme, customised tokens included. Needs nothing else: ChakraProvider loads the variables.
+ *
+ * - Primary actions use the `colorPalette` the chat sits in: <Box colorPalette="teal"><chat-show /></Box>.
+ * - Light and dark follow Chakra's `.dark` / `.light` classes, not the operating system.
+ * - If you changed `cssVarsPrefix`, copy this file and replace `--chakra-`.
+ */
+chat-show {
+  color-scheme: light;
+
+  --color-background-primary: var(--chakra-colors-bg);
+  --color-background-secondary: var(--chakra-colors-bg-muted);
+  --color-background-tertiary: var(--chakra-colors-bg-emphasized);
+  --color-background-inverse: var(--chakra-colors-bg-inverted);
+  --color-background-info: var(--chakra-colors-bg-info);
+  --color-background-danger: var(--chakra-colors-bg-error);
+  --color-background-success: var(--chakra-colors-bg-success);
+  --color-background-warning: var(--chakra-colors-bg-warning);
+
+  --color-text-primary: var(--chakra-colors-fg);
+  --color-text-secondary: var(--chakra-colors-fg-muted);
+  --color-text-tertiary: var(--chakra-colors-fg-muted); /* fg-subtle is too faint for small text */
+  --color-text-inverse: var(--chakra-colors-fg-inverted);
+  --color-text-info: var(--chakra-colors-fg-info);
+  --color-text-danger: var(--chakra-colors-fg-error);
+  --color-text-success: var(--chakra-colors-fg-success);
+  --color-text-warning: var(--chakra-colors-fg-warning);
+
+  --color-border-primary: var(--chakra-colors-border);
+  --color-border-secondary: var(--chakra-colors-border-muted);
+  --color-ring-primary: var(--chakra-colors-color-palette-focus-ring, var(--chakra-colors-gray-focus-ring));
+
+  --chatshow-color-accent: var(--chakra-colors-color-palette-solid, var(--chakra-colors-gray-solid));
+  --chatshow-color-on-accent: var(--chakra-colors-color-palette-contrast, var(--chakra-colors-gray-contrast));
+
+  /* Chakra's components use its `sm` text style by default. */
+  --font-sans: var(--chakra-fonts-body);
+  --font-mono: var(--chakra-fonts-mono);
+  --font-text-sm-size: var(--chakra-font-sizes-xs);
+  --font-text-md-size: var(--chakra-font-sizes-sm);
+  --font-text-md-line-height: var(--chakra-line-heights-moderate);
+
+  --border-radius-sm: var(--chakra-radii-l1);
+  --border-radius-md: var(--chakra-radii-l2);
+  --border-radius-lg: var(--chakra-radii-l3);
+  --border-radius-full: var(--chakra-radii-full);
+  --shadow-sm: var(--chakra-shadows-xs);
+  --shadow-md: var(--chakra-shadows-md);
+}
+
+.dark chat-show { color-scheme: dark; }
+.dark .light chat-show { color-scheme: light; }

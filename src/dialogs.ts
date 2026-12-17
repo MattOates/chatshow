@@ -12,6 +12,8 @@ export type { Dialog } from './host.js';
 export interface DialogContext {
   /** "Always allow" was chosen for this tool. */
   allowAlways(tool: string): void;
+  /** The chat shows in dark mode. */
+  dark: boolean;
 }
 
 export function renderDialog(d: Dialog, ctx: DialogContext) {
@@ -27,7 +29,7 @@ export function renderDialog(d: Dialog, ctx: DialogContext) {
         </footer>`;
       case 'elicit': return renderElicit(d);
       case 'settings': return renderSettings(d);
-      case 'install': return renderInstall(d);
+      case 'install': return renderInstall(d, ctx.dark);
       case 'prompt': return html`<h2>/${d.prompt.name}</h2><p class="muted">${d.prompt.description}</p>
         <form @submit=${(e: SubmitEvent) => { e.preventDefault(); d.resolve(Object.fromEntries(new FormData(e.target as HTMLFormElement)) as Record<string, string>); }}>
           ${d.prompt.arguments!.map((a) => html`<label>${a.name}${a.required ? ' *' : ''}<input name=${a.name} ?required=${a.required} list="c-${a.name}"
@@ -40,7 +42,7 @@ export function renderDialog(d: Dialog, ctx: DialogContext) {
   return html`<div class="scrim"><div class="dialog" part="dialog" role="dialog" aria-modal="true">${body}</div></div>`;
 }
 
-function renderInstall(d: Extract<Dialog, { kind: 'install' }>) {
+function renderInstall(d: Extract<Dialog, { kind: 'install' }>, dark: boolean) {
   const { offer, previous } = d;
   const r = installReview(d);
   const cfg = r.config;
@@ -57,7 +59,7 @@ function renderInstall(d: Extract<Dialog, { kind: 'install' }>) {
       ${cfg.model ? html`<p class="muted">Suggested model: ${cfg.model} (your model setting is kept)</p>` : nothing}
       ${r.servers.length ? html`<fieldset><legend>MCP servers it wants to connect: tick the ones you trust</legend>
         ${r.servers.map((s) => html`<label class="row"><input type="checkbox" name="server" value=${s.name} ?checked=${s.checked} />
-          <span><b>${s.name}</b> <code>${s.url}</code>${s.card ? renderCard(s.card) : nothing}</span></label>`)}
+          <span><b>${s.name}</b> <code>${s.url}</code>${s.card ? renderCard(s.card, dark) : nothing}</span></label>`)}
         ${r.servers.some((s) => s.card) ? html`<small class="muted">Descriptions come from each server's own server card.</small>` : nothing}</fieldset>` : nothing}
       ${r.ignored.length ? html`<p class="muted">Ignored (needs a local process): ${r.ignored.join(', ')}</p>` : nothing}
       ${r.headers ? html`<p class="muted">Custom headers in the package are never sent.</p>` : nothing}

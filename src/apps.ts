@@ -1,6 +1,7 @@
 import { AppBridge, PostMessageTransport, buildAllowAttribute, getToolUiResourceUri, type McpUiHostContext, type McpUiResourceCsp, type McpUiResourceMeta } from '@modelcontextprotocol/ext-apps/app-bridge';
 import type { CallToolResult, ContentBlock, Tool } from '@modelcontextprotocol/client';
 import type { McpConnection } from './mcp.js';
+import { VERSION } from './version.js';
 
 export const appUri = (tool?: Tool) => (tool ? getToolUiResourceUri(tool) : undefined);
 
@@ -14,7 +15,7 @@ export interface AppHost {
   hostContext(): McpUiHostContext;
 }
 
-export interface MountedApp { bridge: AppBridge; iframe: HTMLIFrameElement; destroy(): Promise<void> }
+export interface MountedApp { bridge: AppBridge; iframe: HTMLIFrameElement; /** Tells the app the theme or size changed. */ refresh(): void; destroy(): Promise<void> }
 
 /**
  * Renders an MCP App (SEP-1865) for a tool call in a sandboxed iframe and wires it to the server.
@@ -40,7 +41,7 @@ export async function mountApp(
   iframe.title = tool.title ?? tool.name;
   container.replaceChildren(iframe);
 
-  const bridge = new AppBridge(conn.client!, { name: 'chatshow', version: '0.1.0' }, {
+  const bridge = new AppBridge(conn.client!, { name: 'chatshow', version: VERSION }, {
     openLinks: {}, downloadFile: {}, serverTools: { listChanged: true }, serverResources: { listChanged: true }, logging: {},
     message: { text: {}, image: {} }, updateModelContext: { text: {}, structuredContent: {} },
     sandbox: { csp: ui.csp, permissions: ui.permissions },
@@ -79,6 +80,7 @@ export async function mountApp(
   iframe.srcdoc = injectCsp(html, ui.csp);
   return {
     bridge, iframe,
+    refresh: () => bridge.setHostContext({ ...host.hostContext(), displayMode: iframe.hasAttribute('data-fullscreen') ? 'fullscreen' : 'inline', toolInfo: { tool } }),
     destroy: async () => { await bridge.teardownResource({}).catch(() => {}); await bridge.close(); iframe.remove(); },
   };
 }

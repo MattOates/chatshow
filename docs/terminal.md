@@ -2,8 +2,6 @@
 
 The element is a view over `ChatHost` (from the main entry): agents, servers, the conversation, dialogs as plain data, and what's kept on the device. The terminal views render the same host, so they have the same features.
 
-Install the package first ([README](../README.md#install)), then:
-
 ```sh
 npx chatshow ./my-agent --model anthropic:claude-opus-5-5          # ANTHROPIC_API_KEY
 npx chatshow --model openai-compatible:llama3.2 --base-url http://localhost:11434/v1 --server https://example.com/mcp

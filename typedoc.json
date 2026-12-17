@@ -43,6 +43,7 @@
   "projectDocuments": [
     "docs/usage.md",
     "docs/theming.md",
+    "docs/react.md",
     "docs/terminal.md",
     "docs/code-mode.md",
     "docs/ag-ui.md"

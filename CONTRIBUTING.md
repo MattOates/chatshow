@@ -37,7 +37,7 @@ make terminal CODE_MODE=1                        # Code Mode
 ## Tests
 
 - **`unit`** runs in Node with happy-dom: the host with a scripted model, the element's shadow DOM, the terminal component, AG-UI and Code Mode in QuickJS. `make test-unit` runs only these.
-- **`browser`** runs Code Mode's iframe sandbox in headless Chrome, using your installed Chrome.
+- **`browser`** runs what needs a real browser (Code Mode's iframe sandbox, and the chat in a Chakra UI app) in headless Chrome, using your installed Chrome.
 - **FastMCP:** `make test-all` also starts `test/fastmcp/server.py`, a [FastMCP](https://gofastmcp.com) server that exercises every MCP feature the host supports, and tests against it. It needs [uv](https://docs.astral.sh/uv/). `make fastmcp` runs the server by itself, to add in the demo's **Servers** panel.
 
 ## Docs and site
@@ -46,7 +46,7 @@ make terminal CODE_MODE=1                        # Code Mode
 
 ## Releasing (maintainers)
 
-1. Set the new version with `npm version <version> --no-git-tag-version`, and update the install URL in `README.md` and `site/index.html`.
+1. Set the new version with `npm version <version> --no-git-tag-version`, and `VERSION` in `src/version.ts` to match.
 2. Commit that to `main`, then tag it: `git tag v<version> && git push origin v<version>`.
-
-The release workflow tests and builds it, then creates the GitHub release with the package attached.
+   The release workflow tests and builds it, then creates the GitHub release with the package attached.
+3. Once that passes, publish the same commit to npm with `npm publish`, which builds first.

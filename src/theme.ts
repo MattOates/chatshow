@@ -61,6 +61,13 @@ export const themeStyles = css`
   }
 `;
 
+/** Whether `el` shows in dark mode: what its `color-scheme` says, else (both allowed) the system setting. */
+export function isDark(el: Element): boolean {
+  const scheme = getComputedStyle(el).colorScheme ?? '';
+  const dark = scheme.includes('dark'), light = scheme.includes('light');
+  return dark !== light ? dark : matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
 /** The resolved token values, handed to MCP Apps as host styles. */
 export function resolvedTokens(el: Element): McpUiStyles {
   const cs = getComputedStyle(el);

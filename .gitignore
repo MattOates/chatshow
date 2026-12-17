@@ -9,3 +9,4 @@ __pycache__
 *.tgz
 .env*
 .claude/settings.local.json
+.vitest

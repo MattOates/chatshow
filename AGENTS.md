@@ -46,7 +46,7 @@ element.ts (web)    tui.ts (OpenTUI)    node.ts repl (line by line)
 
 | Files | |
 |---|---|
-| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui` and the command. `core.ts` is the exports that need no DOM |
+| `index.ts`, `node.ts`, `tui.ts`, `agui.ts`, `react.ts`, `cli.ts` | Entry points: `chatshow`, `chatshow/node`, `chatshow/tui`, `chatshow/agui`, `chatshow/react` (types only) and the command. `core.ts` is the exports that need no DOM |
 | `host.ts` | `ChatHost`: agents, servers, the conversation, dialogs, what's saved. No rendering |
 | `element.ts`, `panels.ts`, `dialogs.ts`, `content.ts`, `styles.ts`, `theme.ts` | The web view (Lit) |
 | `loop.ts`, `messages.ts`, `model.ts` | The agent loop, message conversion, built-in model settings |
@@ -70,7 +70,8 @@ Needs Node 26.4+ (`.nvmrc`) and Chrome. `make` lists every target.
 ## Making a change
 
 - **Behaviour goes in `ChatHost`**, so every view gets it. Then render it in both `element.ts`/`panels.ts` and `tui.ts`; they should match. MCP Apps are the exception: they need a browser.
-- **A new option** goes through everything that takes options: the element property (with its attribute), `tui.ts`, `HostOptions` in `node.ts`, a CLI flag if it's useful there, and `docs/`.
+- **A new option** goes through everything that takes options: the element property (with its attribute), the React types in `react.ts`, `tui.ts`, `HostOptions` in `node.ts`, a CLI flag if it's useful there, and `docs/`.
+- **A new theme token** goes in `theme.ts` and every file in `themes/`. Mappings only reference the design system's semantic variables, never colour codes. `test/chakra.browser.test.tsx` runs the chat in a real Chakra app.
 - **A dialog is plain data** with a `resolve`, in `host.ts`. Views only render it.
 - **`host.ts` and everything in `core.ts` must run without a DOM.** Use browser globals only behind a check.
 - **Every behaviour change needs a test**, so nobody has to check it by hand. Use `MockLanguageModelV4` and an in-memory MCP server, as in `test/element.test.ts`; never a real model or key. Use a `*.browser.test.ts` only for what happy-dom can't do (iframes, workers, CSP).

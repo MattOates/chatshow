@@ -1,5 +1,6 @@
 # Chatshow
 
+[![npm](https://img.shields.io/npm/v/chatshow)](https://www.npmjs.com/package/chatshow)
 [![Release](https://img.shields.io/github/v/release/MattOates/chatshow)](https://github.com/MattOates/chatshow/releases/latest)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://mattoates.github.io/chatshow/api/)
 [![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://mattoates.github.io/chatshow/)
@@ -23,10 +24,8 @@ That only works if hosts implement the standards. As on the early web, a standar
 
 ## Install
 
-Chatshow isn't on npm yet. Install the package attached to the [latest release](https://github.com/MattOates/chatshow/releases/latest):
-
 ```sh
-npm install https://github.com/MattOates/chatshow/releases/download/v0.1.0/chatshow-0.1.0.tgz
+npm install chatshow
 ```
 
 Then put it in a page:
@@ -40,12 +39,13 @@ Then put it in a page:
 <chat-show style="height: 600px"></chat-show>
 ```
 
-Bundle it with Vite or similar, and that's a working chat. People pick a model and enter a key under ⚙ if you install the providers (`npm install @ai-sdk/anthropic @ai-sdk/openai-compatible`), or you set `model` yourself. Everything else is a property, an event, a token or an exported function.
+Bundle it with Vite or similar, or import it from `https://esm.sh/chatshow?bundle` without a bundler, and that's a working chat. People pick a model and enter a key under ⚙ if you install the providers (`npm install @ai-sdk/anthropic @ai-sdk/openai-compatible`), or you set `model` yourself. Everything else is a property, an event, a token or an exported function.
 
 | Guide | |
 |---|---|
 | [Using `<chat-show>`](docs/usage.md) | Properties, methods, events, storage, attachments and browser limits |
-| [Theming](docs/theming.md) | Design tokens, CSS parts and slots; Material 3 and Primer mappings |
+| [Theming](docs/theming.md) | Design tokens, CSS parts and slots; Material 3, Primer and Chakra UI v3 mappings |
+| [React and Chakra UI](docs/react.md) | Typed TSX, Next.js, and following your Chakra v3 theme |
 | [In the terminal](docs/terminal.md) | The CLI, the OpenTUI component and the Node API |
 | [Code Mode](docs/code-mode.md) | The model writes code against its tools, in a sandbox |
 | [AG-UI agents](docs/ag-ui.md) | A remote agent runs the loop |

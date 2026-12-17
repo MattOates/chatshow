@@ -1,3 +1,4 @@
+import { VERSION } from './version.js';
 import {
   Client, StreamableHTTPClientTransport, UnauthorizedError,
   type CallToolResult, type ClientExtension,
@@ -83,7 +84,7 @@ export class McpConnection {
       this.cardFetched = true;
       fetchServerCard(config.url, hooks.fetch).then((c) => { this.card = c; if (c) hooks.changed(); });
     }
-    const client = new Client({ name: 'chatshow', version: '0.1.0' }, {
+    const client = new Client({ name: 'chatshow', version: VERSION }, {
       versionNegotiation: { mode: 'auto' },
       capabilities: { elicitation: { form: {}, url: {} } },
       extensions: [

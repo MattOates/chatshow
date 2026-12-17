@@ -5,7 +5,7 @@ import { readFiles, type AgentConfig, type AgentInput, type McpServerConfig } fr
 import type { McpConnection } from './mcp.js';
 import { appUri, mountApp, type MountedApp } from './apps.js';
 import { handleOAuthCallback, type OAuthOptions } from './auth.js';
-import { resolvedTokens } from './theme.js';
+import { isDark, resolvedTokens } from './theme.js';
 import { ACCEPT, copy, md, readAttachment, renderAttachment, renderMedia, resultText, type Attachment } from './content.js';
 import { renderDialog } from './dialogs.js';
 import { elementStyles } from './styles.js';
@@ -116,14 +116,32 @@ export class ChatShow extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     handleOAuthCallback();
+    this.watchTheme();
     if (this.hasUpdated) void this.host.reconnect(); // moved in the DOM (frameworks re-parent): reconnect
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.unwatchTheme?.();
     this.apps.forEach((a) => a?.destroy());
     this.apps.clear();
     this.host.dispose();
+  }
+
+  private unwatchTheme?: () => void;
+  /**
+   * CSS re-themes the chat by itself; apps in iframes have to be told. Pages switch themes with a class or
+   * attribute on the chat or anything around it (or the system setting changes).
+   */
+  private watchTheme() {
+    const retheme = () => { this.apps.forEach((a) => a?.refresh()); this.requestUpdate(); };
+    const seen = new MutationObserver(retheme);
+    for (let el: Element | null = this; el; el = el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null) {
+      seen.observe(el, { attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode'] });
+    }
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    system.addEventListener('change', retheme);
+    this.unwatchTheme = () => { seen.disconnect(); system.removeEventListener('change', retheme); };
   }
 
   protected willUpdate(changed: PropertyValues<this>) {
@@ -204,7 +222,7 @@ export class ChatShow extends LitElement {
         },
         confirm: (title) => this.host.confirm({ title }),
         hostContext: () => ({
-          theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+          theme: isDark(this) ? 'dark' : 'light',
           styles: { variables: resolvedTokens(this) }, displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'],
           locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, userAgent: navigator.userAgent, platform: 'web',
           containerDimensions: { maxHeight: 640, width: el.clientWidth || 600 },
@@ -291,9 +309,9 @@ export class ChatShow extends LitElement {
           ? html`<button part="button" class="send" @click=${this.stop} aria-label="Stop">■</button>`
           : html`<button part="button" class="send" aria-label="Send" @click=${() => this.submit()}>↑</button>`}
       </div>
-      ${this.panel === 'servers' ? renderServersPanel(h.config && agentName(h.config), h.serverRows(), this.serverActions, h.cardPreview) : nothing}
+      ${this.panel === 'servers' ? renderServersPanel(h.config && agentName(h.config), h.serverRows(), this.serverActions, isDark(this), h.cardPreview) : nothing}
       ${this.panel === 'context' ? renderContextPanel(h.context(), (k, on) => h.setToolEnabled(k, on), () => this.togglePanel()) : nothing}
-      ${h.dialog ? renderDialog(h.dialog, { allowAlways: (t) => h.allowAlways(t) }) : nothing}
+      ${h.dialog ? renderDialog(h.dialog, { allowAlways: (t) => h.allowAlways(t), dark: isDark(this) }) : nothing}
     `;
   }
 

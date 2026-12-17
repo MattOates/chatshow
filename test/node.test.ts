@@ -1,6 +1,8 @@
 // @vitest-environment node
 /// <reference types="node" />
 // The terminal harness: an agent folder from disk, a stdio MCP server, and the readline chat loop.
+import pkg from '../package.json' with { type: 'json' };
+import { VERSION } from '../src/version';
 import { expect, it } from 'vitest';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -58,3 +60,5 @@ it('connects to HTTP servers outside the browser (no location global)', async ()
   expect(host.conns[0].error).not.toMatch(/location/);
   host.dispose();
 });
+
+it('tells servers the released version', () => expect(VERSION).toBe(pkg.version));

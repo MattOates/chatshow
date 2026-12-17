@@ -32,15 +32,15 @@ const toolToggle = (t: { key: string; name: string; description?: string; on: bo
     <span><code>${t.name}</code>${t.description ? html`<small class="muted">${t.description}</small>` : nothing}</span></label>`;
 
 /** A Server Card as a compact block: icon, title, version, description, website. */
-export function renderCard(c: ServerCard) {
-  const icon = cardIcon(c, globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
+export function renderCard(c: ServerCard, dark: boolean) {
+  const icon = cardIcon(c, dark);
   return html`<div class="card small">${icon ? html`<img class="card-icon" alt="" src=${icon} />` : nothing}
     <span><b>${c.title ?? c.name}</b> <span class="muted">${c.version}</span><br />${c.description}
       ${c.websiteUrl && /^https?:/.test(c.websiteUrl) ? html`<br /><a href=${c.websiteUrl} target="_blank" rel="noopener noreferrer">${new URL(c.websiteUrl).host}</a>` : nothing}</span></div>`;
 }
 
 /** `preview`: the add form's URL lookup: undefined (nothing typed), 'loading', null (no card), or the card. */
-export function renderServersPanel(agent: string | undefined, rows: ServerRow[], a: ServerActions, preview?: ServerCard | null | 'loading') {
+export function renderServersPanel(agent: string | undefined, rows: ServerRow[], a: ServerActions, dark: boolean, preview?: ServerCard | null | 'loading') {
   const add = (e: SubmitEvent) => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
@@ -57,7 +57,7 @@ export function renderServersPanel(agent: string | undefined, rows: ServerRow[],
       <button part="button" class="primary">Add</button>
     </form>
     ${preview === 'loading' ? html`<p class="muted small">Looking for a server card…</p>`
-      : preview ? html`<div class="preview-card">${renderCard(preview)}<p class="muted small">The server's own description, from its server card.</p></div>`
+      : preview ? html`<div class="preview-card">${renderCard(preview, dark)}<p class="muted small">The server's own description, from its server card.</p></div>`
       : preview === null ? html`<p class="muted small">This server doesn't publish a server card.</p>` : nothing}
     ${rows.length ? nothing : html`<p class="muted">No servers yet.</p>`}
     ${rows.map((r) => html`
@@ -69,7 +69,7 @@ export function renderServersPanel(agent: string | undefined, rows: ServerRow[],
           <label class="switch"><input type="checkbox" .checked=${r.enabled} aria-label="Server on"
             @change=${(e: Event) => a.toggle(r.key, (e.target as HTMLInputElement).checked)} /> On</label>
         </div>
-        ${r.card ? renderCard(r.card) : nothing}
+        ${r.card ? renderCard(r.card, dark) : nothing}
         <div class="muted small">${r.url ?? 'in-page transport'} · ${STATUS[r.status]}</div>
         ${r.error && r.status !== 'ready' ? html`<div class="error small">${r.error}</div>` : nothing}
         <div class="srv-actions">

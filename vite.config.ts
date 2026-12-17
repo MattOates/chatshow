@@ -14,9 +14,9 @@ export default defineConfig({
   // OpenTUI's native core loads through Node's FFI (Node 26.4+), for the terminal component's tests.
   test: {
     projects: [
-      { extends: true, test: { name: 'unit', environment: 'happy-dom', execArgv: ['--experimental-ffi'], exclude: ['**/node_modules/**', 'test/**/*.browser.test.ts'] } },
+      { extends: true, test: { name: 'unit', environment: 'happy-dom', execArgv: ['--experimental-ffi'], exclude: ['**/node_modules/**', 'test/**/*.browser.test.{ts,tsx}'] } },
       // What happy-dom can't do (sandboxed iframes, workers, CSP), in headless Chrome: the installed one, no download.
-      { extends: true, test: { name: 'browser', include: ['test/**/*.browser.test.ts'], browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: 'chrome' } }), instances: [{ browser: 'chromium' }] } } },
+      { extends: true, test: { name: 'browser', include: ['test/**/*.browser.test.{ts,tsx}'], browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: 'chrome' } }), instances: [{ browser: 'chromium' }] } } },
     ],
   },
 });
