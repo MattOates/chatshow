@@ -21,7 +21,7 @@ make check    # type-check, test and build
 3. Add a test for the behaviour, and update `docs/` if you changed the public API.
 4. Run `make check` and open a pull request against `main`. Write its title as a [Conventional Commit](https://www.conventionalcommits.org), such as `feat: add a theme token` or `fix(tui): keep the scroll position`: the title decides the next version, and CI checks it. Commits inside the PR can say what you like: they're squashed into one, with their messages as its description. Only a `BREAKING CHANGE:` line in one of them counts as well.
 
-| PR title | Releases |
+| PR title | Releases, if the package changed |
 |---|---|
 | `feat: …` | A minor version |
 | `fix: …`, `perf: …` | A patch |
@@ -53,6 +53,6 @@ make terminal CODE_MODE=1                        # Code Mode
 
 ## Releases
 
-Merging to `main` is the release. [semantic-release](https://semantic-release.gitbook.io) reads the merged titles since the last version tag, then publishes to npm, tags the commit and writes the GitHub release. There's no version to bump: `package.json` says `0.0.0-development`, and the real version is set while publishing.
+Merging a change to the package releases it: one that touches `src/`, `themes/` or `package.json`, under a title that calls for a version. Changes to only the site, docs, tests or CI never release, whatever their title. [semantic-release](https://semantic-release.gitbook.io) reads the merged commits since the last version tag, then publishes to npm, tags the commit and writes the GitHub release. There's no version to bump: `package.json` says `0.0.0-development`, and the real version is set while publishing.
 
 Maintainers: check the title before you merge, and keep it as the first line of the squashed commit. Don't run `npm publish` or push version tags by hand.
